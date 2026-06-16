@@ -1,8 +1,6 @@
 .git
 .DS_Store
 node_modules
-package.json
-package-lock.json
 backend/.venv
 backend/.pytest_cache
 backend/cache
