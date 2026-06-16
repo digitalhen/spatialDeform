@@ -1,0 +1,15 @@
+.git
+.DS_Store
+node_modules
+package.json
+package-lock.json
+backend/.venv
+backend/.pytest_cache
+backend/cache
+backend/data/raw
+backend/data/interim
+backend/data/processed
+frontend/node_modules
+frontend/.next
+frontend/.vercel
+frontend/tsconfig.tsbuildinfo
