@@ -15,8 +15,9 @@ export async function loadBusCartogram(): Promise<MDSLayout> {
   const N = j.nodes.length;
   const tfIds = j.timeframes.map((tf) => tf.id);
   const steps = j.timeframes.map((tf) => ({
-    t: tf.label,
-    label: tf.label,
+    t: tf.timestamp ?? tf.label,
+    timestamp: tf.timestamp ?? tf.label,
+    label: delayBucketLabel(tf.delay_bucket ?? "daytime"),
     delayBucket: tf.delay_bucket ?? "daytime",
     rawAverageDelay: tf.raw_average_delay ?? 0,
     visualIntensity: tf.visual_intensity ?? 0.5,
@@ -151,4 +152,17 @@ export async function loadBusCartogram(): Promise<MDSLayout> {
     edgeRoutes,
     nodeRoutes,
   };
+}
+
+function delayBucketLabel(bucket: "low" | "peak" | "daytime" | "easing"): string {
+  switch (bucket) {
+    case "low":
+      return "LOW-DELAY BASELINE";
+    case "peak":
+      return "PEAK DELAY";
+    case "daytime":
+      return "STABLE DAYTIME DELAY";
+    case "easing":
+      return "EASING LATE-EVENING DELAY";
+  }
 }

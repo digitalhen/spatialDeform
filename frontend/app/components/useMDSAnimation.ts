@@ -82,7 +82,7 @@ export function useMDSAnimation(
     const canvas = canvasRef.current;
     if (!canvas || !layout) return;
 
-    const { steps, n: N, edges, geoNodes, geom, streetGeom, layouts, congestion, nodeNames, edgeRoutes, nodeRoutes } =
+    const { steps, n: N, geoNodes, geom, streetGeom, congestion, nodeNames, edgeRoutes, nodeRoutes } =
       layout;
     const E = geom.length;
     const S = steps.length;
@@ -90,12 +90,10 @@ export function useMDSAnimation(
 
     const edgeVertOffset = new Int32Array(E);
     let totalLineVerts = 0;
-    let maxPts = 2;
     for (let i = 0; i < E; i++) {
       edgeVertOffset[i] = totalLineVerts;
       const k = geom[i].length;
       totalLineVerts += Math.max(0, k - 1) * 2;
-      if (k > maxPts) maxPts = k;
     }
     let totalStreetLineVerts = 0;
     for (const pts of streetGeom) {
@@ -106,14 +104,20 @@ export function useMDSAnimation(
     let by0 = Infinity;
     let bx1 = -Infinity;
     let by1 = -Infinity;
-    for (const step of layouts) {
-      for (let i = 0; i < step.length; i += 2) {
-        const x = step[i];
-        const y = step[i + 1];
-        if (x < bx0) bx0 = x;
-        if (y < by0) by0 = y;
-        if (x > bx1) bx1 = x;
-        if (y > by1) by1 = y;
+    for (let i = 0; i < geoNodes.length; i += 2) {
+      const x = geoNodes[i];
+      const y = geoNodes[i + 1];
+      if (x < bx0) bx0 = x;
+      if (y < by0) by0 = y;
+      if (x > bx1) bx1 = x;
+      if (y > by1) by1 = y;
+    }
+    for (const pts of streetGeom) {
+      for (const pt of pts) {
+        if (pt.x < bx0) bx0 = pt.x;
+        if (pt.y < by0) by0 = pt.y;
+        if (pt.x > bx1) bx1 = pt.x;
+        if (pt.y > by1) by1 = pt.y;
       }
     }
     if (!isFinite(bx0)) {
@@ -131,12 +135,8 @@ export function useMDSAnimation(
       ch: by1 - by0 || 1,
     };
 
-    const px = new Float64Array(N);
-    const py = new Float64Array(N);
     const nodeClip = new Float32Array(N * 2);
     const nodeView = new Float32Array(N * 2);
-    const scratchX = new Float64Array(maxPts);
-    const scratchY = new Float64Array(maxPts);
 
     let width = canvas.getBoundingClientRect().width;
     let height = canvas.getBoundingClientRect().height;
@@ -151,14 +151,14 @@ export function useMDSAnimation(
 
     const bracket = (p: number) => {
       if (S <= 1) {
-        return { i: 0, j: 0, frac: 0, time: steps[0]?.t ?? "", label: steps[0]?.label ?? "" };
+        return { i: 0, j: 0, frac: 0, time: steps[0]?.timestamp ?? "", label: steps[0]?.label ?? "" };
       }
       const sampled = sampleTimeBracket(steps.map((step) => step.t), p);
       const i = sampled?.i ?? 0;
       const j = sampled?.j ?? 0;
       const frac = sampled?.frac ?? 0;
       const cur = frac < 0.5 ? steps[i] : steps[j];
-      return { i, j, frac, time: sampled?.time ?? cur.t, label: cur.label };
+      return { i, j, frac, time: sampled?.time ?? cur.timestamp, label: cur.label };
     };
 
     const fillStreetPositions = () => {
@@ -194,6 +194,31 @@ export function useMDSAnimation(
       }
     };
 
+    const fillStreetAttachedPositions = () => {
+      if (!renderer) return;
+      const nodePos = renderer.nodePos;
+      for (let i = 0; i < N; i++) {
+        nodeClip[i * 2] = proj.clipX(geoNodes[i * 2]);
+        nodeClip[i * 2 + 1] = proj.clipY(geoNodes[i * 2 + 1]);
+        nodePos[i * 2] = nodeClip[i * 2];
+        nodePos[i * 2 + 1] = nodeClip[i * 2 + 1];
+      }
+      renderer.uploadNodes();
+
+      const linePos = renderer.linePos;
+      for (let i = 0; i < E; i++) {
+        const pts = geom[i];
+        let vi = edgeVertOffset[i] * 2;
+        for (let s = 0; s < pts.length - 1; s++) {
+          linePos[vi++] = proj.clipX(pts[s].x);
+          linePos[vi++] = proj.clipY(pts[s].y);
+          linePos[vi++] = proj.clipX(pts[s + 1].x);
+          linePos[vi++] = proj.clipY(pts[s + 1].y);
+        }
+      }
+      renderer.uploadPositions();
+    };
+
     const frame = (p: number) => {
       if (!renderer || width === 0 || height === 0) return;
       const b = bracket(p);
@@ -212,63 +237,11 @@ export function useMDSAnimation(
       const stateIntensity =
         (steps[b.i]?.visualIntensity ?? 0.5) +
         ((steps[b.j]?.visualIntensity ?? 0.5) - (steps[b.i]?.visualIntensity ?? 0.5)) * f;
-      renderer.setScale(1 + stateIntensity * 0.055);
+      renderer.setScale(1 - stateIntensity * 0.06);
 
       const pointSize = Math.min(10, 3 + vp.scale * 0.35);
       renderer.setNodes(pointSize, 0);
-
-      const from = layouts[b.i];
-      const to = layouts[b.j];
-      for (let i = 0; i < N; i++) {
-        px[i] = from[i * 2] + (to[i * 2] - from[i * 2]) * f;
-        py[i] = from[i * 2 + 1] + (to[i * 2 + 1] - from[i * 2 + 1]) * f;
-        nodeClip[i * 2] = proj.clipX(px[i]);
-        nodeClip[i * 2 + 1] = proj.clipY(py[i]);
-      }
       applyViewportToNodes(vp);
-
-      const nodePos = renderer.nodePos;
-      for (let i = 0; i < N; i++) {
-        nodePos[i * 2] = nodeClip[i * 2];
-        nodePos[i * 2 + 1] = nodeClip[i * 2 + 1];
-      }
-      renderer.uploadNodes();
-
-      const linePos = renderer.linePos;
-      for (let i = 0; i < E; i++) {
-        const pts = geom[i];
-        const k = pts.length;
-        if (k < 2) continue;
-        const a = edges[i * 2];
-        const c = edges[i * 2 + 1];
-        const Ax = px[a];
-        const Ay = py[a];
-        const Bx = px[c];
-        const By = py[c];
-        const geoAx = geoNodes[a * 2];
-        const geoAy = geoNodes[a * 2 + 1];
-        const geoBx = geoNodes[c * 2];
-        const geoBy = geoNodes[c * 2 + 1];
-        const dAx = Ax - geoAx;
-        const dAy = Ay - geoAy;
-        const dBx = Bx - geoBx;
-        const dBy = By - geoBy;
-        for (let j = 0; j < k; j++) {
-          const t = pts[j].t;
-          const dx = dAx + (dBx - dAx) * t;
-          const dy = dAy + (dBy - dAy) * t;
-          scratchX[j] = proj.clipX(pts[j].x + dx);
-          scratchY[j] = proj.clipY(pts[j].y + dy);
-        }
-        let vi = edgeVertOffset[i] * 2;
-        for (let s = 0; s < k - 1; s++) {
-          linePos[vi++] = scratchX[s];
-          linePos[vi++] = scratchY[s];
-          linePos[vi++] = scratchX[s + 1];
-          linePos[vi++] = scratchY[s + 1];
-        }
-      }
-      renderer.uploadPositions();
       renderer.render();
 
       if (onMomentRef.current && (b.time !== lastTime || b.label !== lastLabel)) {
@@ -290,6 +263,7 @@ export function useMDSAnimation(
       measure();
       renderer?.resize(width, height, dpr);
       fillStreetPositions();
+      fillStreetAttachedPositions();
       frame(getProgress());
     });
     ro.observe(canvas);
@@ -377,6 +351,7 @@ export function useMDSAnimation(
         }
         renderer = r;
         fillStreetPositions();
+        fillStreetAttachedPositions();
         unsubscribe = subscribe(frame);
         if (rerenderRef) {
           rerenderRef.current = () => frame(getProgress());

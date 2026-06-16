@@ -241,11 +241,14 @@ void main(void) {
 
 const streetVertex = `
 in vec2 aPosition;
+uniform float uScale;
+uniform vec2 uCenter;
 uniform float uViewScale;
 uniform vec2 uViewPan;
 out float vAlpha;
 void main(void) {
-  vec2 p = aPosition * uViewScale + uViewPan;
+  vec2 p = uCenter + (aPosition - uCenter) * uScale;
+  p = p * uViewScale + uViewPan;
   gl_Position = vec4(p, 0.0, 1.0);
   vAlpha = 0.18;
 }
@@ -353,6 +356,8 @@ export async function createCongestionRenderer(
   });
 
   const streetUniforms = new UniformGroup({
+    uScale: { value: 1, type: "f32" },
+    uCenter: { value: new Float32Array([0, 0]), type: "vec2<f32>" },
     uViewScale: { value: 1, type: "f32" },
     uViewPan: { value: new Float32Array([0, 0]), type: "vec2<f32>" },
   });
@@ -425,11 +430,15 @@ export async function createCongestionRenderer(
     },
     setScale(scale: number) {
       uniforms.uniforms.uScale = scale;
+      streetUniforms.uniforms.uScale = scale;
     },
     setCenter(x: number, y: number) {
       const c = uniforms.uniforms.uCenter as Float32Array;
       c[0] = x;
       c[1] = y;
+      const streetCenter = streetUniforms.uniforms.uCenter as Float32Array;
+      streetCenter[0] = x;
+      streetCenter[1] = y;
     },
     setView(scale: number, panX: number, panY: number) {
       uniforms.uniforms.uViewScale = scale;

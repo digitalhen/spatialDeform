@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import BusCanvas from "./BusCanvas";
-import Clock from "./Clock";
 import Legend from "./Legend";
 import Timeline from "./Timeline";
 import { ClockProvider } from "@/lib/clock";
@@ -20,7 +19,7 @@ export default function BusNetworkView() {
 function DetailInner() {
   const [layout, setLayout] = useState<MDSLayout | null>(null);
   const [error, setError] = useState(false);
-  const [moment, setMoment] = useState({ time: "", label: "" });
+  const [moment, setMoment] = useState({ time: "05:00", label: "LOW-DELAY BASELINE" });
   const last = useRef({ time: "", label: "" });
 
   useEffect(() => {
@@ -45,8 +44,6 @@ function DetailInner() {
     }
   }, []);
 
-  const stepTimes = layout?.steps.map((s) => s.t) ?? [];
-
   return (
     <main className="relative h-dvh w-full overflow-hidden bg-black">
       <div className="absolute inset-0">
@@ -62,8 +59,13 @@ function DetailInner() {
         </p>
       </header>
 
-      <div className="absolute right-5 top-5 z-20">
-        <Clock stepTimes={stepTimes} />
+      <div className="pointer-events-none absolute right-5 top-5 z-20 flex max-w-[min(20rem,calc(100vw-2.5rem))] flex-col items-end gap-1 text-right">
+        <div className="text-sm font-semibold uppercase tracking-[0.22em] text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-base">
+          {moment.label}
+        </div>
+        <div className="font-mono text-xs tracking-[0.18em] text-white/55 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+          {moment.time}
+        </div>
       </div>
 
       {(layout || error) && (

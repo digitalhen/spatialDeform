@@ -41,13 +41,13 @@ DIURNAL: dict[str, tuple[str, float]] = {
 # many edges report their minimum scheduled time in most buckets. These settings
 # preserve per-edge timetable variation but increase visual contrast and blend in
 # a global day profile so peak periods visibly expand.
-TRAVEL_TIME_CONTRAST = 3.5
-TRAVEL_TIME_DIURNAL_BLEND = 0.35
+TRAVEL_TIME_CONTRAST = 5.0
+TRAVEL_TIME_DIURNAL_BLEND = 0.45
 MAX_TRAVEL_TIME_RATIO = 4.0
 
 # --- MDS solver ------------------------------------------------------------
-LAM_GEO = 0.12      # geographic anchor weight (large -> hugs the real map)
-LAM_SMOOTH = 0.01   # temporal smoothness between consecutive timeframes
+LAM_GEO = 0.015     # geographic anchor weight (large -> hugs the real map)
+LAM_SMOOTH = 0.0015 # temporal smoothness between consecutive timeframes
 ANCHOR_BOOST = 25.0  # extra geo weight for anchor=true stops
 MDS_ITERS = 300         # dense SMACOF iterations for the landmark embedding
 NODE_ITERS = 60         # per-node placement iterations against landmarks

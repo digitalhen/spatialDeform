@@ -48,6 +48,7 @@ export type DelayBucket = "low" | "peak" | "daytime" | "easing";
 export interface MDSLayout {
   steps: {
     t: string;
+    timestamp: string;
     label: string;
     delayBucket: DelayBucket;
     rawAverageDelay: number;
