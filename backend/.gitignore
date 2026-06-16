@@ -1,0 +1,15 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+cache/
+
+# Regenerable data; keep the directory READMEs only.
+data/raw/**
+!data/raw/**/README.md
+data/interim/**
+!data/interim/README.md
+data/processed/**
+!data/processed/README.md
