@@ -36,8 +36,13 @@ def attach_delay_states(carto: dict, city: str) -> dict:
             "raw_average_delay": state.get("raw_average_delay", 0.0),
             "delay_bucket": state.get("delay_bucket", "daytime"),
             "visual_intensity": state.get("visual_intensity", 0.5),
+            "bucket_id": state.get("bucket_id", state.get("delay_bucket", "daytime")),
+            "display_label": state.get("display_label"),
+            "timestamp_range": state.get("timestamp_range"),
+            "animation_order": state.get("animation_order"),
         })
     carto["timeframes"] = enriched
+    carto["temporal_buckets"] = states.get("temporal_buckets", [])
     carto["spatial_reference"] = states.get("spatial_reference")
     carto["street_map"] = states.get("street_map", {"crs": "EPSG:4326", "edges": []})
     return carto

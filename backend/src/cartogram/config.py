@@ -46,12 +46,12 @@ TRAVEL_TIME_DIURNAL_BLEND = 0.45
 MAX_TRAVEL_TIME_RATIO = 4.0
 
 # --- MDS solver ------------------------------------------------------------
-LAM_GEO = 0.015     # geographic anchor weight (large -> hugs the real map)
+LAM_GEO = 0.0015     # geographic anchor weight (large -> hugs the real map)
 LAM_SMOOTH = 0.0015 # temporal smoothness between consecutive timeframes
 ANCHOR_BOOST = 25.0  # extra geo weight for anchor=true stops
-MDS_ITERS = 300         # dense SMACOF iterations for the landmark embedding
+MDS_ITERS = 3000         # dense SMACOF iterations for the landmark embedding
 NODE_ITERS = 60         # per-node placement iterations against landmarks
-N_LANDMARKS = 3000      # pivot stops for landmark MDS (dense solve; all stops is too large)
+N_LANDMARKS = 1000      # pivot stops for landmark MDS (dense solve; all stops is too large)
 N_ANCHORS = 0           # subset of landmarks pinned hard to geography
 
 # --- OSM street projection -------------------------------------------------

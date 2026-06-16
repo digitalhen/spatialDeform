@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, type MutableRefObject, type RefObject } from "react";
-import { useClock } from "@/lib/clock";
-import { sampleTimeBracket } from "@/lib/sample";
+import type { BucketBracket } from "@/lib/sampleBucketBracket";
+import { springSnap } from "@/lib/springSnap";
 import type { MDSLayout } from "@/lib/types";
 import { applyView, clipRadiusPx, screenToClip, type Viewport } from "@/lib/viewport";
 import { makeProjector, type GeomInfo, type Projector } from "./networkGeometry";
@@ -22,6 +22,7 @@ interface Options {
   viewportRef?: RefObject<Viewport>;
   rerenderRef?: MutableRefObject<(() => void) | null>;
   inspectRef?: MutableRefObject<((clientX: number, clientY: number) => InspectHit | null) | null>;
+  subscribeBracket?: (fn: (bracket: BucketBracket) => void) => () => void;
   onMoment?: (time: string, label: string) => void;
 }
 
@@ -48,30 +49,21 @@ function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
 }
 
-function springSnap(t: number): number {
-  const x = clamp01(t);
-  const response = 1 - Math.exp(-5.2 * x) * Math.cos(7.5 * x);
-  const settle = x * x * (3 - 2 * x);
-  return clamp01(response * 0.72 + settle * 0.28);
-}
-
 function visualCongestion(c: number, intensity: number): number {
   const gain = 0.28 + intensity * 1.22;
   return clamp01(Math.pow(clamp01(c) * gain, 0.82));
 }
 
 /**
- * Detail renderer for precomputed MDS travel-time layouts. Node *positions* are
- * baked per timeframe so visual distance ~ travel time. Supports free pan/zoom
- * to inspect individual stops and routes.
+ * Detail renderer for precomputed MDS travel-time layouts. Congestion is
+ * interpolated between temporal bucket snapshots with spring easing.
  */
 export function useMDSAnimation(
   canvasRef: RefObject<HTMLCanvasElement | null>,
   layout: MDSLayout | null,
   options: Options = {},
 ) {
-  const { subscribe, getProgress } = useClock();
-  const { viewportRef, rerenderRef, inspectRef, onMoment } = options;
+  const { viewportRef, rerenderRef, inspectRef, subscribeBracket, onMoment } = options;
 
   const onMomentRef = useRef(onMoment);
   useEffect(() => {
@@ -80,13 +72,11 @@ export function useMDSAnimation(
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !layout) return;
+    if (!canvas || !layout || !subscribeBracket) return;
 
     const { steps, n: N, geoNodes, geom, streetGeom, congestion, nodeNames, edgeRoutes, nodeRoutes } =
       layout;
     const E = geom.length;
-    const S = steps.length;
-    const pad = 0.12;
 
     const edgeVertOffset = new Int32Array(E);
     let totalLineVerts = 0;
@@ -141,24 +131,21 @@ export function useMDSAnimation(
     let width = canvas.getBoundingClientRect().width;
     let height = canvas.getBoundingClientRect().height;
     let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    let proj: Projector = makeProjector(geomInfo, width, height, pad);
+    let proj: Projector = makeProjector(geomInfo, width, height, 0.12);
 
     let renderer: CongestionRenderer | null = null;
     let destroyed = false;
     let loadedI = -1;
+    let loadedJ = -1;
     let lastTime = "";
     let lastLabel = "";
-
-    const bracket = (p: number) => {
-      if (S <= 1) {
-        return { i: 0, j: 0, frac: 0, time: steps[0]?.timestamp ?? "", label: steps[0]?.label ?? "" };
-      }
-      const sampled = sampleTimeBracket(steps.map((step) => step.t), p);
-      const i = sampled?.i ?? 0;
-      const j = sampled?.j ?? 0;
-      const frac = sampled?.frac ?? 0;
-      const cur = frac < 0.5 ? steps[i] : steps[j];
-      return { i, j, frac, time: sampled?.time ?? cur.timestamp, label: cur.label };
+    let currentBracket: BucketBracket = {
+      i: 0,
+      j: 0,
+      frac: 0,
+      label: steps[0]?.label ?? "",
+      time: steps[0]?.timestampRange ?? steps[0]?.timestamp ?? "",
+      bucketIndex: 0,
     };
 
     const fillStreetPositions = () => {
@@ -219,17 +206,19 @@ export function useMDSAnimation(
       renderer.uploadPositions();
     };
 
-    const frame = (p: number) => {
+    const frame = (b: BucketBracket) => {
       if (!renderer || width === 0 || height === 0) return;
-      const b = bracket(p);
+      currentBracket = b;
       const vp = viewportRef?.current ?? { scale: 1, panX: 0, panY: 0 };
 
-      if (b.i !== loadedI) {
+      if (b.i !== loadedI || b.j !== loadedJ) {
         fillStep(renderer.cFloor, b.i);
         fillStep(renderer.cCeil, b.j);
         renderer.uploadColors();
         loadedI = b.i;
+        loadedJ = b.j;
       }
+
       const f = springSnap(b.frac);
       renderer.setFrac(f);
       renderer.setView(vp.scale, vp.panX, vp.panY);
@@ -247,7 +236,7 @@ export function useMDSAnimation(
       if (onMomentRef.current && (b.time !== lastTime || b.label !== lastLabel)) {
         lastTime = b.time;
         lastLabel = b.label;
-        onMomentRef.current(b.time, b.label);
+        onMomentRef.current(b.label, b.time);
       }
     };
 
@@ -256,7 +245,7 @@ export function useMDSAnimation(
       width = rect.width;
       height = rect.height;
       dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      proj = makeProjector(geomInfo, width, height, pad);
+      proj = makeProjector(geomInfo, width, height, 0.12);
     };
 
     const ro = new ResizeObserver(() => {
@@ -264,7 +253,7 @@ export function useMDSAnimation(
       renderer?.resize(width, height, dpr);
       fillStreetPositions();
       fillStreetAttachedPositions();
-      frame(getProgress());
+      frame(currentBracket);
     });
     ro.observe(canvas);
 
@@ -352,11 +341,10 @@ export function useMDSAnimation(
         renderer = r;
         fillStreetPositions();
         fillStreetAttachedPositions();
-        unsubscribe = subscribe(frame);
+        unsubscribe = subscribeBracket(frame);
         if (rerenderRef) {
-          rerenderRef.current = () => frame(getProgress());
+          rerenderRef.current = () => frame(currentBracket);
         }
-        frame(getProgress());
       })
       .catch((err) => console.error("MDS renderer init failed", err));
 
@@ -369,5 +357,5 @@ export function useMDSAnimation(
       renderer?.destroy();
       renderer = null;
     };
-  }, [canvasRef, layout, subscribe, getProgress, viewportRef, rerenderRef, inspectRef]);
+  }, [canvasRef, layout, subscribeBracket, viewportRef, rerenderRef, inspectRef]);
 }
