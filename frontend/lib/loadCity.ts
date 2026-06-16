@@ -1,6 +1,52 @@
-import type { MDSLayout, MDSLayoutJSON } from "./types";
+import type {
+  DelayBucket,
+  MDSLayout,
+  MDSLayoutJSON,
+  TemporalBucket,
+  TemporalBucketJSON,
+  TemporalBucketValue,
+} from "./types";
 
 const BUS_CARTOGRAM = "/data/london-bus-cartogram.json";
+
+const FALLBACK_BUCKETS: TemporalBucketJSON[] = [
+  {
+    bucket_id: "low",
+    display_label: "LOW-DELAY BASELINE",
+    timestamp_range: "05:00",
+    representative_timeframe_id: "05",
+    raw_average_delay: 0,
+    visual_intensity: 0,
+    animation_order: 0,
+  },
+  {
+    bucket_id: "peak",
+    display_label: "PEAK DELAY",
+    timestamp_range: "08:00",
+    representative_timeframe_id: "08",
+    raw_average_delay: 0,
+    visual_intensity: 1,
+    animation_order: 1,
+  },
+  {
+    bucket_id: "daytime",
+    display_label: "STABLE DAYTIME DELAY",
+    timestamp_range: "11:00–21:00",
+    representative_timeframe_id: "14",
+    raw_average_delay: 0,
+    visual_intensity: 0.62,
+    animation_order: 2,
+  },
+  {
+    bucket_id: "easing",
+    display_label: "EASING LATE-EVENING DELAY",
+    timestamp_range: "23:00",
+    representative_timeframe_id: "23",
+    raw_average_delay: 0,
+    visual_intensity: 0.36,
+    animation_order: 3,
+  },
+];
 
 /**
  * Load the precomputed London bus cartogram. Node positions are baked per
@@ -14,14 +60,25 @@ export async function loadBusCartogram(): Promise<MDSLayout> {
 
   const N = j.nodes.length;
   const tfIds = j.timeframes.map((tf) => tf.id);
-  const steps = j.timeframes.map((tf) => ({
-    t: tf.timestamp ?? tf.label,
-    timestamp: tf.timestamp ?? tf.label,
-    label: delayBucketLabel(tf.delay_bucket ?? "daytime"),
-    delayBucket: tf.delay_bucket ?? "daytime",
-    rawAverageDelay: tf.raw_average_delay ?? 0,
-    visualIntensity: tf.visual_intensity ?? 0.5,
-  }));
+  const tfIndexById = new Map(tfIds.map((id, i) => [id, i]));
+  const steps = j.timeframes.map((tf) => {
+    const bucketId = tf.bucket_id ?? tf.delay_bucket ?? "daytime";
+    return {
+      t: tf.timestamp ?? tf.label,
+      timestamp: tf.timestamp ?? tf.label,
+      label: tf.display_label ?? delayBucketLabel(bucketId),
+      delayBucket: bucketId,
+      rawAverageDelay: tf.raw_average_delay ?? 0,
+      visualIntensity: tf.visual_intensity ?? 0.5,
+      bucketId,
+      displayLabel: tf.display_label ?? delayBucketLabel(bucketId),
+      timestampRange: tf.timestamp_range ?? tf.timestamp ?? tf.label,
+      animationOrder: tf.animation_order ?? bucketAnimationOrder(bucketId),
+    };
+  });
+
+  const bucketSource = j.temporal_buckets?.length ? j.temporal_buckets : FALLBACK_BUCKETS;
+  const buckets = buildBuckets(bucketSource, tfIndexById);
 
   const indexById = new Map<string, number>();
   j.nodes.forEach((nd, i) => indexById.set(nd.id, i));
@@ -139,6 +196,7 @@ export async function loadBusCartogram(): Promise<MDSLayout> {
   nodeRoutes.forEach((routes) => routes.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
 
   return {
+    buckets,
     steps,
     n: N,
     edges,
@@ -154,7 +212,63 @@ export async function loadBusCartogram(): Promise<MDSLayout> {
   };
 }
 
-function delayBucketLabel(bucket: "low" | "peak" | "daytime" | "easing"): string {
+function buildBuckets(
+  source: TemporalBucketJSON[],
+  tfIndexById: Map<string, number>,
+): TemporalBucket[] {
+  return [...source]
+    .sort((a, b) => a.animation_order - b.animation_order)
+    .map((bucket) => {
+      const repId = bucket.representative_timeframe_id;
+      const stepIndex = tfIndexById.get(repId) ?? tfIndexById.get(repId.padStart(2, "0")) ?? 0;
+      return {
+        ...bucket,
+        stepIndex,
+        value: bucketValue(bucket.bucket_id),
+      };
+    });
+}
+
+export function bucketValue(bucketId: DelayBucket): TemporalBucketValue {
+  switch (bucketId) {
+    case "low":
+      return "low_delay_baseline";
+    case "peak":
+      return "peak_delay";
+    case "daytime":
+      return "stable_daytime_delay";
+    case "easing":
+      return "easing_late_evening_delay";
+  }
+}
+
+export function bucketIdFromValue(value: TemporalBucketValue): DelayBucket {
+  switch (value) {
+    case "low_delay_baseline":
+      return "low";
+    case "peak_delay":
+      return "peak";
+    case "stable_daytime_delay":
+      return "daytime";
+    case "easing_late_evening_delay":
+      return "easing";
+  }
+}
+
+function bucketAnimationOrder(bucket: DelayBucket): number {
+  switch (bucket) {
+    case "low":
+      return 0;
+    case "peak":
+      return 1;
+    case "daytime":
+      return 2;
+    case "easing":
+      return 3;
+  }
+}
+
+function delayBucketLabel(bucket: DelayBucket): string {
   switch (bucket) {
     case "low":
       return "LOW-DELAY BASELINE";

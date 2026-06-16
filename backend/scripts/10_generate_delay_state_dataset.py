@@ -11,7 +11,7 @@ from typing import Any
 import pandas as pd
 
 from cartogram import config
-from cartogram.delay_states import state_for_hour
+from cartogram.delay_states import build_temporal_buckets, state_for_hour
 from cartogram.io import read_json, write_json
 
 
@@ -61,6 +61,10 @@ def build_timeframes(trend_csv: Path) -> list[dict[str, Any]]:
             "raw_average_delay": state["raw_average_delay"],
             "delay_bucket": state["delay_bucket"],
             "visual_intensity": state["visual_intensity"],
+            "bucket_id": state["bucket_id"],
+            "display_label": state["display_label"],
+            "timestamp_range": state["timestamp_range"],
+            "animation_order": state["animation_order"],
             "median_delay": round(float(row.median_delay_minutes), 6),
             "p90_delay": round(float(row.p90_delay_minutes), 6),
             "station_count": int(row.station_count),
@@ -123,6 +127,9 @@ def main() -> None:
 
     net = read_json(args.network)
     timeframes = build_timeframes(args.trend)
+    delay_by_hour = {
+        str(tf["id"]).zfill(2): float(tf["raw_average_delay"]) for tf in timeframes
+    }
     payload = {
         "version": "0.1",
         "city": args.city,
@@ -133,6 +140,7 @@ def main() -> None:
             "note": "Bus stops, bus edge geometry, station delay points, and street geometry are all lon/lat from the OSMnx street graph reference.",
         },
         "timeframes": timeframes,
+        "temporal_buckets": build_temporal_buckets(delay_by_hour),
         "street_map": load_osm_streets(graphml, args.max_street_edges),
         "bus_edges": build_bus_edges(net),
         "station_points": build_station_points(args.station_delay, net),

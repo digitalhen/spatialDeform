@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useInteractionMode } from "@/lib/interactionMode";
 import { useMDSAnimation, type InspectHit } from "./useMDSAnimation";
 import { useViewport } from "./useViewport";
 import type { MDSLayout } from "@/lib/types";
+import { useCallback, useRef, useState } from "react";
 
 interface Props {
   layout: MDSLayout | null;
-  onMoment?: (time: string, label: string) => void;
+  onMoment?: (label: string, time: string) => void;
   className?: string;
 }
 
@@ -16,6 +17,7 @@ export default function BusCanvas({ layout, onMoment, className }: Props) {
   const rerenderRef = useRef<(() => void) | null>(null);
   const inspectRef = useRef<((clientX: number, clientY: number) => InspectHit | null) | null>(null);
   const [inspect, setInspect] = useState<InspectHit | null>(null);
+  const { subscribeBracket } = useInteractionMode();
 
   const onHover = useCallback((clientX: number, clientY: number) => {
     const hit = inspectRef.current?.(clientX, clientY) ?? null;
@@ -34,6 +36,7 @@ export default function BusCanvas({ layout, onMoment, className }: Props) {
     viewportRef,
     rerenderRef,
     inspectRef,
+    subscribeBracket,
     onMoment,
   });
 

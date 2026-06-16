@@ -2,15 +2,46 @@
  * Frontend-first bus cartogram produced by the backend pipeline. Node positions
  * are precomputed per timeframe so visual distance ~ travel time.
  */
+export type DelayBucket = "low" | "peak" | "daytime" | "easing";
+
+/** Snake_case values used by the temporal bucket Select control. */
+export type TemporalBucketValue =
+  | "low_delay_baseline"
+  | "peak_delay"
+  | "stable_daytime_delay"
+  | "easing_late_evening_delay";
+
+export interface TemporalBucketJSON {
+  bucket_id: DelayBucket;
+  display_label: string;
+  timestamp_range: string;
+  representative_timeframe_id: string;
+  raw_average_delay: number;
+  visual_intensity: number;
+  animation_order: number;
+}
+
+export interface TemporalBucket extends TemporalBucketJSON {
+  /** Index into layout.steps for the representative hour snapshot. */
+  stepIndex: number;
+  /** Select control value (snake_case). */
+  value: TemporalBucketValue;
+}
+
 export interface MDSLayoutJSON {
   version?: string;
   city: string;
+  temporal_buckets?: TemporalBucketJSON[];
   timeframes: {
     id: string;
     label: string;
     timestamp?: string;
     raw_average_delay?: number;
     delay_bucket?: DelayBucket;
+    bucket_id?: DelayBucket;
+    display_label?: string;
+    timestamp_range?: string;
+    animation_order?: number;
     visual_intensity?: number;
   }[];
   street_map?: {
@@ -42,10 +73,9 @@ export interface MDSLayoutJSON {
   }[];
 }
 
-export type DelayBucket = "low" | "peak" | "daytime" | "easing";
-
 /** Render-ready layout: positions/congestion flattened into typed arrays. */
 export interface MDSLayout {
+  buckets: TemporalBucket[];
   steps: {
     t: string;
     timestamp: string;
@@ -53,6 +83,10 @@ export interface MDSLayout {
     delayBucket: DelayBucket;
     rawAverageDelay: number;
     visualIntensity: number;
+    bucketId: DelayBucket;
+    displayLabel: string;
+    timestampRange: string;
+    animationOrder: number;
   }[];
   /** Node count. */
   n: number;
