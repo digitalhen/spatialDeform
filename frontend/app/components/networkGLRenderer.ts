@@ -22,6 +22,31 @@ import {
   type MeshGeometry,
 } from "pixi.js";
 
+function glsl(source: string): string {
+  return `#version 300 es\n${source.trimStart()}`;
+}
+
+function destroyApp(app: Application): void {
+  const gl = (app.renderer as { gl?: WebGLRenderingContext | WebGL2RenderingContext }).gl;
+  const loseContextExt = gl?.getExtension("WEBGL_lose_context") as
+    | (WEBGL_lose_context & { loseContext: () => void })
+    | null
+    | undefined;
+  const loseContext = loseContextExt?.loseContext;
+
+  if (loseContextExt) {
+    loseContextExt.loseContext = () => {};
+  }
+
+  try {
+    app.destroy(false, { children: true });
+  } finally {
+    if (loseContextExt && loseContext) {
+      loseContextExt.loseContext = loseContext;
+    }
+  }
+}
+
 // --- Static per-vertex-color program (GLSL ES 3.00, required by Pixi v8) ---
 const colorFragment = `
 in vec4 vColor;
@@ -102,7 +127,7 @@ export async function createRenderer(
     preference: "webgl",
   });
 
-  const glProgram = GlProgram.from({ vertex: colorVertex(pointSize), fragment: colorFragment });
+  const glProgram = GlProgram.from({ vertex: glsl(colorVertex(pointSize)), fragment: glsl(colorFragment) });
   const gpuProgram = GpuProgram.from({
     vertex: { source: colorWgsl, entryPoint: "vertexMain" },
     fragment: { source: colorWgsl, entryPoint: "fragmentMain" },
@@ -161,7 +186,7 @@ export async function createRenderer(
       app.renderer.resize(Math.max(1, rw), Math.max(1, rh), rdpr);
     },
     destroy() {
-      app.destroy(false, { children: true });
+      destroyApp(app);
     },
   };
 }
@@ -321,7 +346,7 @@ export async function createCongestionRenderer(
     preference: "webgl",
   });
 
-  const glProgram = GlProgram.from({ vertex: congVertex, fragment: congFragment });
+  const glProgram = GlProgram.from({ vertex: glsl(congVertex), fragment: glsl(congFragment) });
   const uniforms = new UniformGroup({
     uFrac: { value: 0, type: "f32" },
     uScale: { value: 1, type: "f32" },
@@ -362,7 +387,7 @@ export async function createCongestionRenderer(
     uViewPan: { value: new Float32Array([0, 0]), type: "vec2<f32>" },
   });
   const streetShader = new Shader({
-    glProgram: GlProgram.from({ vertex: streetVertex, fragment: streetFragment }),
+    glProgram: GlProgram.from({ vertex: glsl(streetVertex), fragment: glsl(streetFragment) }),
     resources: { streetUniforms },
   });
   const streetGeometry = new Geometry({
@@ -380,7 +405,7 @@ export async function createCongestionRenderer(
   const mesh = new Mesh<Geometry, Shader>({ geometry: geometry as unknown as MeshGeometry, shader });
   mesh.blendMode = "add";
 
-  const nodeGlProgram = GlProgram.from({ vertex: nodeVertex, fragment: nodeFragment });
+  const nodeGlProgram = GlProgram.from({ vertex: glsl(nodeVertex), fragment: glsl(nodeFragment) });
   const nodeUniforms = new UniformGroup({
     uViewScale: { value: 1, type: "f32" },
     uViewPan: { value: new Float32Array([0, 0]), type: "vec2<f32>" },
@@ -465,7 +490,7 @@ export async function createCongestionRenderer(
       app.renderer.resize(Math.max(1, rw), Math.max(1, rh), rdpr);
     },
     destroy() {
-      app.destroy(false, { children: true });
+      destroyApp(app);
     },
   };
 }

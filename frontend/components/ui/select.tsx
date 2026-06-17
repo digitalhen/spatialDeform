@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import { ChevronDownIcon, X } from "lucide-react";
 
@@ -24,22 +24,14 @@ type SelectProps = {
 const Select = ({ data, defaultValue, value, onChange }: SelectProps) => {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
-  const [selected, setSelected] = useState<TSelectData | undefined>(undefined);
-
-  useEffect(() => {
-    const target = value ?? defaultValue;
-    if (target) {
-      const item = data?.find((i) => i.value === target);
-      if (item) setSelected(item);
-    } else {
-      setSelected(data?.[0]);
-    }
-  }, [defaultValue, value, data]);
+  const [internalValue, setInternalValue] = useState<string | undefined>(undefined);
+  const selectedValue = value ?? internalValue ?? defaultValue;
+  const selected = selectedValue ? data?.find((i) => i.value === selectedValue) : data?.[0];
 
   const onSelect = (nextValue: string) => {
     const item = data?.find((i) => i.value === nextValue);
     if (!item) return;
-    setSelected(item);
+    setInternalValue(nextValue);
     setOpen(false);
     onChange?.(nextValue);
   };

@@ -51,11 +51,15 @@ export function InteractionModeProvider({
 }) {
   const { subscribe, pause, play } = useClock();
   const reduced = prefersReducedMotion();
-  const buckets = layout?.buckets ?? [];
+  const buckets = useMemo(() => layout?.buckets ?? [], [layout?.buckets]);
 
   const [mode, setModeState] = useState<InteractionMode>("animate");
-  const [selectedBucketValue, setSelectedBucketValue] = useState<TemporalBucketValue>(
-    buckets[0]?.value ?? "low_delay_baseline",
+  const [selectedBucketOverride, setSelectedBucketOverride] = useState<
+    TemporalBucketValue | undefined
+  >();
+  const selectedBucketValue = useMemo<TemporalBucketValue>(
+    () => selectedBucketOverride ?? buckets[0]?.value ?? "low_delay_baseline",
+    [buckets, selectedBucketOverride],
   );
   const [bucketProgress, setBucketProgress] = useState(0);
 
@@ -101,7 +105,7 @@ export function InteractionModeProvider({
         from: { ...bracketRef.current },
         toIndex,
       };
-      setSelectedBucketValue(toValue);
+      setSelectedBucketOverride(toValue);
       notify(bucketTransitionBracket(bracketRef.current, toBucket, toIndex, 0));
     },
     [bucketIndexForValue, buckets, notify],
@@ -131,8 +135,6 @@ export function InteractionModeProvider({
 
   useEffect(() => {
     if (!layout?.buckets.length) return;
-    const initial = layout.buckets[0].value;
-    setSelectedBucketValue(initial);
     notify(bucketHoldBracket(layout.buckets[0], 0));
     if (reduced) pause();
   }, [layout, notify, pause, reduced]);
