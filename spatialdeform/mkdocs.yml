@@ -1,0 +1,104 @@
+site_name: SpatialDeform
+site_description: Spatially weighted network deformation for GeoPandas
+site_url: https://spatialdeform-docs.vercel.app/
+repo_url: https://github.com/jasoncpit/dynamic-street-network
+repo_name: jasoncpit/dynamic-street-network
+edit_uri: edit/main/spatialdeform/docs/
+copyright: Copyright &copy; 2026 Jason Pit
+
+theme:
+  name: material
+  language: en
+  icon:
+    logo: material/vector-polyline
+  palette:
+    - media: "(prefers-color-scheme)"
+      toggle:
+        icon: material/brightness-auto
+        name: Follow system theme
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep orange
+      accent: orange
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep orange
+      accent: amber
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - content.code.copy
+    - content.tabs.link
+    - navigation.footer
+    - navigation.indexes
+    - navigation.instant
+    - navigation.sections
+    - navigation.tabs
+    - navigation.top
+    - search.highlight
+    - search.share
+    - search.suggest
+
+nav:
+  - Home: index.md
+  - Install: install.md
+  - Getting started: getting-started.md
+  - User guide:
+      - Input data: user-guide/input-data.md
+      - MDS backend: user-guide/mds.md
+      - Isomap backend: user-guide/isomap.md
+      - Multiple scenarios: user-guide/multiple-scenarios.md
+  - API reference: api.md
+  - Examples: examples.md
+  - Troubleshooting: troubleshooting.md
+  - Development: development.md
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: numpy
+            heading_level: 2
+            members_order: source
+            merge_init_into_class: true
+            separate_signature: true
+            show_root_heading: true
+            show_source: true
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - footnotes
+  - md_in_html
+  - pymdownx.details
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - tables
+  - toc:
+      permalink: true
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://unpkg.com/mathjax@3/es5/tex-mml-chtml.js
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/jasoncpit/dynamic-street-network

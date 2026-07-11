@@ -1,0 +1,40 @@
+name: Build SpatialDeform documentation
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "spatialdeform/docs/**"
+      - "spatialdeform/src/**"
+      - "spatialdeform/mkdocs.yml"
+      - "spatialdeform/pyproject.toml"
+      - "spatialdeform/uv.lock"
+      - ".github/workflows/docs-spatialdeform.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spatialdeform-docs
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: spatialdeform
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+        with:
+          version: "0.11.28"
+          python-version: "3.13"
+      - name: Install documentation dependencies
+        run: uv sync --locked --group docs
+      - name: Build documentation
+        run: uv run --group docs mkdocs build --strict
