@@ -20,7 +20,7 @@ dependencies = [
     { name = "scikit-learn" },
     { name = "scipy" },
     { name = "seaborn" },
-    { name = "spatialdeform" },
+    { name = "spatialdeform", extra = ["rust"] },
 ]
 
 [package.optional-dependencies]
@@ -36,7 +36,7 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.5" },
     { name = "scipy", specifier = ">=1.13" },
     { name = "seaborn", specifier = ">=0.13.2" },
-    { name = "spatialdeform", editable = "../spatialdeform" },
+    { name = "spatialdeform", extras = ["rust"], editable = "../spatialdeform" },
 ]
 provides-extras = ["dev"]
 
@@ -1165,6 +1165,11 @@ dependencies = [
     { name = "shapely" },
 ]
 
+[package.optional-dependencies]
+rust = [
+    { name = "spatialdeform-rust" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "geopandas", specifier = ">=0.14" },
@@ -1173,8 +1178,9 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.3" },
     { name = "scipy", specifier = ">=1.10" },
     { name = "shapely", specifier = ">=2.0" },
+    { name = "spatialdeform-rust", marker = "extra == 'rust'", directory = "../spatialdeform/native" },
 ]
-provides-extras = ["plot"]
+provides-extras = ["plot", "rust"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1186,6 +1192,11 @@ docs = [
     { name = "mkdocs-material", specifier = ">=9.6" },
     { name = "mkdocstrings", extras = ["python"], specifier = ">=0.29" },
 ]
+
+[[package]]
+name = "spatialdeform-rust"
+version = "0.1.0a1"
+source = { directory = "../spatialdeform/native" }
 
 [[package]]
 name = "threadpoolctl"

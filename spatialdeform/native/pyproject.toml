@@ -1,0 +1,20 @@
+[project]
+name = "spatialdeform-rust"
+version = "0.1.0a1"
+description = "Optional Rust acceleration kernels for spatialdeform"
+license = "MIT"
+requires-python = ">=3.10"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
+]
+
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[tool.maturin]
+bindings = "pyo3"
+module-name = "_spatialdeform_rust"
+features = ["pyo3/extension-module"]

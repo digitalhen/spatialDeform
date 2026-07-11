@@ -32,6 +32,12 @@ dependencies = [
 plot = [
     "matplotlib>=3.8",
 ]
+rust = [
+    "spatialdeform-rust==0.1.0a1",
+]
+
+[tool.uv.sources]
+spatialdeform-rust = { path = "native" }
 
 [project.urls]
 Homepage = "https://github.com/jasoncpit/dynamic-street-network"

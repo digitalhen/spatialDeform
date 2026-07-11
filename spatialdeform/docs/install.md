@@ -4,6 +4,25 @@ SpatialDeform requires Python 3.10 or newer. A virtual environment is strongly
 recommended so GeoPandas, NumPy, SciPy, and scikit-learn do not conflict with
 system packages.
 
+## Optional Rust acceleration
+
+For landmark-scale MDS or repeated large distance-matrix fits, install the Rust
+extra:
+
+```bash
+uv add "spatialdeform[rust]"
+```
+
+The estimator and `spatial_smacof(..., backend="auto")` select the native
+kernel automatically. The normal installation remains pure Python and uses the
+same NumPy/SciPy fallback. Confirm the active capability with:
+
+```python
+from spatialdeform import rust_available
+
+print(rust_available())
+```
+
 ## Choose an installation source
 
 SpatialDeform is currently an alpha project and has not yet been released to
@@ -149,4 +168,3 @@ uv run --isolated --no-project \
 SpatialDeform supports Python 3.10–3.13 in continuous integration. Python 3.14
 will be added after the full geospatial dependency stack publishes compatible
 wheels.
-

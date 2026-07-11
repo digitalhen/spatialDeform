@@ -8,6 +8,14 @@ cd dynamic-street-network/spatialdeform
 uv sync --dev --group docs
 ```
 
+To build and test the optional PyO3 extension, install Rust and add
+`--extra rust`:
+
+```bash
+uv sync --dev --group docs --extra rust
+uv run python benchmarks/benchmark_smacof.py
+```
+
 ## Run checks
 
 ```bash

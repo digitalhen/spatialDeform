@@ -26,6 +26,15 @@ After a PyPI release:
 uv add spatialdeform
 ```
 
+Install the optional Rust SMACOF kernel for large networks:
+
+```bash
+uv add "spatialdeform[rust]"
+```
+
+`spatial_smacof(..., backend="auto")` uses Rust when available and otherwise
+retains the NumPy/SciPy implementation.
+
 ## Quick start
 
 The input must have LineString or MultiLineString geometry and positive travel

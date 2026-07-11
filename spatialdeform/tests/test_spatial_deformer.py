@@ -4,7 +4,7 @@ import pytest
 from shapely.geometry import LineString, MultiLineString
 from sklearn.base import clone
 
-from spatialdeform import SpatialDeformer, spatial_smacof
+from spatialdeform import SpatialDeformer, rust_available, spatial_smacof
 
 
 def square_edges(*, crs="EPSG:3857"):
@@ -229,3 +229,32 @@ def test_spatial_smacof_supports_vector_anchors_and_temporal_reference():
     assert np.linalg.norm(result[0] - geographic[0]) < np.linalg.norm(
         result[1] - geographic[1]
     )
+
+
+@pytest.mark.skipif(
+    not rust_available(), reason="optional Rust extension not installed"
+)
+def test_rust_smacof_matches_python_backend():
+    rng = np.random.default_rng(42)
+    geographic = rng.normal(size=(40, 2))
+    base = np.linalg.norm(
+        geographic[:, np.newaxis, :] - geographic[np.newaxis, :, :], axis=2
+    )
+    target = base * 1.3
+    weights = np.exp(-0.05 * base**2)
+    options = {
+        "pair_weights": weights,
+        "coordinate_weights": np.full(40, 0.2),
+        "max_iter": 20,
+        "tol": None,
+    }
+
+    python_result, python_iterations = spatial_smacof(
+        target, geographic, backend="python", **options
+    )
+    rust_result, rust_iterations = spatial_smacof(
+        target, geographic, backend="rust", **options
+    )
+
+    assert python_iterations == rust_iterations == 20
+    assert np.allclose(rust_result, python_result, rtol=1e-11, atol=1e-11)

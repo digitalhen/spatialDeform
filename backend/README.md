@@ -6,6 +6,9 @@ geographically-regularised, temporally-smoothed MDS, so visual distance ≈ trav
 time while the map stays recognisable. The constrained SMACOF optimization is
 provided by the sibling `spatialdeform` library; the backend retains landmark
 sampling and linear-time placement so the 19k-node network remains tractable.
+The backend installs `spatialdeform[rust]`, using its parallel native
+majorization kernel when a compatible wheel is available and falling back to
+NumPy/SciPy otherwise.
 An optional TfL rail overlay adds Tube, Overground, DLR, and Elizabeth line
 stations and segments with scheduled delay and current status-derived segment
 impact.

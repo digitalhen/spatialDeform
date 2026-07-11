@@ -8,6 +8,20 @@ import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 from scipy.spatial.distance import cdist
 
+try:
+    from _spatialdeform_rust import (
+        smacof_majorization as _rust_majorization,
+        weighted_stress as _rust_stress,
+    )
+except ImportError:  # pragma: no cover - exercised in pure-Python wheel jobs
+    _rust_majorization = None
+    _rust_stress = None
+
+
+def rust_available() -> bool:
+    """Return whether the optional Rust SMACOF kernel is installed."""
+    return _rust_majorization is not None
+
 
 def spatial_smacof(
     dissimilarities: Any,
@@ -20,6 +34,7 @@ def spatial_smacof(
     init: Any | None = None,
     max_iter: int = 300,
     tol: float | None = 1e-6,
+    backend: str = "auto",
 ) -> tuple[np.ndarray, int]:
     """Minimize weighted metric stress with coordinate constraints.
 
@@ -29,8 +44,10 @@ def spatial_smacof(
     ``+ sum(i) a_i ||x_i-g_i||^2``
     ``+ beta sum(i) ||x_i-p_i||^2``.
 
-    ``tol=None`` disables early stopping, which is useful for callers that need
-    a fixed iteration count for reproducible legacy pipelines.
+    ``backend="auto"`` uses the optional Rust kernel when installed and falls
+    back to NumPy/SciPy otherwise. Pass ``"rust"`` to require acceleration or
+    ``"python"`` for reproducible benchmarking. ``tol=None`` disables early
+    stopping, which is useful for callers that need a fixed iteration count.
     """
     delta = np.asarray(dissimilarities, dtype=float)
     geographic = np.asarray(reference_coordinates, dtype=float)
@@ -64,6 +81,13 @@ def spatial_smacof(
         raise ValueError("max_iter must be a positive integer")
     if tol is not None and (not np.isfinite(tol) or tol < 0):
         raise ValueError("tol must be non-negative, finite, or None")
+    if backend not in {"auto", "rust", "python"}:
+        raise ValueError("backend must be one of {'auto', 'rust', 'python'}")
+    if backend == "rust" and _rust_majorization is None:
+        raise RuntimeError(
+            "Rust acceleration is not installed; install spatialdeform[rust]"
+        )
+    use_rust = backend != "python" and _rust_majorization is not None
 
     previous = None
     if previous_coordinates is not None:
@@ -85,19 +109,14 @@ def spatial_smacof(
     if previous is not None and temporal > 0:
         constant = constant + temporal * previous
 
-    previous_stress = _raw_stress(x, delta, weights)
-    diagonal_indices = np.diag_indices(n)
+    previous_stress = _stress(x, delta, weights, use_rust)
     unanchored = not np.any(diagonal > 0)
     for iteration in range(1, max_iter + 1):
-        distances = cdist(x, x)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ratio = np.where(distances > 1e-12, weights * delta / distances, 0.0)
-        b = -ratio
-        b[diagonal_indices] = ratio.sum(axis=1)
-        updated = cho_solve(factor, b @ x + constant, check_finite=False)
+        majorized = _majorization(x, delta, weights, use_rust)
+        updated = cho_solve(factor, majorized + constant, check_finite=False)
         if unanchored:
             updated += geographic.mean(axis=0) - updated.mean(axis=0)
-        current_stress = _raw_stress(updated, delta, weights)
+        current_stress = _stress(updated, delta, weights, use_rust)
         relative_change = abs(previous_stress - current_stress) / max(
             previous_stress, 1e-12
         )
@@ -108,10 +127,49 @@ def spatial_smacof(
     return x, max_iter
 
 
-def _raw_stress(
+def _majorization(
     coordinates: np.ndarray,
     target: np.ndarray,
     weights: np.ndarray,
+    use_rust: bool,
+) -> np.ndarray:
+    if use_rust:
+        result = _rust_majorization(
+            np.ascontiguousarray(coordinates),
+            np.ascontiguousarray(target),
+            np.ascontiguousarray(weights),
+        )
+        return np.asarray(result)
+    distances = cdist(coordinates, coordinates)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ratio = np.where(distances > 1e-12, weights * target / distances, 0.0)
+    b = -ratio
+    b[np.diag_indices(len(coordinates))] = ratio.sum(axis=1)
+    return b @ coordinates
+
+
+def _stress(
+    coordinates: np.ndarray,
+    target: np.ndarray,
+    weights: np.ndarray,
+    use_rust: bool,
 ) -> float:
-    residual = cdist(coordinates, coordinates) - target
+    if use_rust:
+        return float(
+            _rust_stress(
+                np.ascontiguousarray(coordinates),
+                np.ascontiguousarray(target),
+                np.ascontiguousarray(weights),
+            )
+        )
+    distances = cdist(coordinates, coordinates)
+    return _raw_stress_from_distances(distances, target, weights)
+
+
+def _raw_stress_from_distances(
+    distances: np.ndarray,
+    target: np.ndarray,
+    weights: np.ndarray,
+) -> float:
+    residual = distances - target
     return float(np.sum(np.triu(weights * residual**2, 1)))

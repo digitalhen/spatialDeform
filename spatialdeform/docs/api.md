@@ -20,6 +20,10 @@ infeasible all-pairs matrix for every one of its 19,000+ nodes.
       show_root_full_path: false
       show_signature_annotations: true
 
+::: spatialdeform.rust_available
+    options:
+      show_root_full_path: false
+
 ## Fitted-state conventions
 
 Calling `fit` replaces all learned attributes. Constructor parameters remain
