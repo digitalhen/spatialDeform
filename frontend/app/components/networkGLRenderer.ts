@@ -4,10 +4,9 @@
 //
 // Two renderers are exported:
 //   - createRenderer: per-vertex RGBA colors (used for the static grid previews)
-//   - createCongestionRenderer: static geometry + per-vertex congestion for two
-//     bracketing time-steps, interpolated on the GPU via a `uFrac` uniform. This
-//     makes the full-resolution detail view animate with only a uniform update
-//     per frame, regardless of edge count.
+//   - createCongestionRenderer: caller-updated geometry + per-vertex congestion
+//     for two bracketing time-steps, with colors interpolated on the GPU via
+//     `uFrac`.
 
 import {
   Application,
@@ -208,7 +207,8 @@ vec3 ramp(float t) {
 `;
 
 const congVertex = `
-in vec2 aPosition;
+in vec2 aPositionFloor;
+in vec2 aPositionCeil;
 in float aCFloor;
 in float aCCeil;
 uniform float uFrac;
@@ -219,6 +219,7 @@ uniform vec2 uViewPan;
 out float vC;
 void main(void) {
   vC = mix(aCFloor, aCCeil, uFrac);
+  vec2 aPosition = mix(aPositionFloor, aPositionCeil, uFrac);
   vec2 p = uCenter + (aPosition - uCenter) * uScale;
   p = p * uViewScale + uViewPan;
   gl_Position = vec4(p, 0.0, 1.0);
@@ -265,13 +266,16 @@ void main(void) {
 `;
 
 const streetVertex = `
-in vec2 aPosition;
+in vec2 aPositionFloor;
+in vec2 aPositionCeil;
+uniform float uFrac;
 uniform float uScale;
 uniform vec2 uCenter;
 uniform float uViewScale;
 uniform vec2 uViewPan;
 out float vAlpha;
 void main(void) {
+  vec2 aPosition = mix(aPositionFloor, aPositionCeil, uFrac);
   vec2 p = uCenter + (aPosition - uCenter) * uScale;
   p = p * uViewScale + uViewPan;
   gl_Position = vec4(p, 0.0, 1.0);
@@ -289,19 +293,21 @@ void main(void) {
 `;
 
 export interface CongestionRenderer {
-  /** Static OSMnx street-reference line vertices (line-list): nStreetLineVerts * 2. */
-  streetLinePos: Float32Array;
-  /** Clip-space line vertices (line-list): nLineVerts * 2. Fill once. */
-  linePos: Float32Array;
-  /** Clip-space node positions: nNodes * 2. Updated each frame. */
+  /** OSMnx street-reference vertices for the two bracketing states. */
+  streetLinePosFloor: Float32Array;
+  streetLinePosCeil: Float32Array;
+  /** Bus-route vertices for the two bracketing states. */
+  linePosFloor: Float32Array;
+  linePosCeil: Float32Array;
+  /** Clip-space node positions: nNodes * 2. */
   nodePos: Float32Array;
   /** Per line-vertex congestion for the "from" step. */
   cFloor: Float32Array;
   /** Per line-vertex congestion for the "to" step. */
   cCeil: Float32Array;
-  /** Upload geometry after filling linePos (on init / resize). */
+  /** Upload both bracketing bus-route position buffers. */
   uploadPositions(): void;
-  /** Upload street-reference geometry after filling streetLinePos. */
+  /** Upload both bracketing street-reference position buffers. */
   uploadStreetPositions(): void;
   /** Upload node clip positions after each animation frame. */
   uploadNodes(): void;
@@ -358,22 +364,27 @@ export async function createCongestionRenderer(
 
   const n = Math.max(1, nLineVerts);
   const streetN = Math.max(1, nStreetLineVerts);
-  const streetLinePos = new Float32Array(streetN * 2);
-  const linePos = new Float32Array(n * 2);
+  const streetLinePosFloor = new Float32Array(streetN * 2);
+  const streetLinePosCeil = new Float32Array(streetN * 2);
+  const linePosFloor = new Float32Array(n * 2);
+  const linePosCeil = new Float32Array(n * 2);
   const cFloor = new Float32Array(n);
   const cCeil = new Float32Array(n);
   const nodePos = new Float32Array(Math.max(1, nNodes) * 2);
 
   const usage = BufferUsage.VERTEX | BufferUsage.COPY_DST;
-  const streetLinePosBuf = new Buffer({ data: streetLinePos, usage, shrinkToFit: false });
-  const linePosBuf = new Buffer({ data: linePos, usage, shrinkToFit: false });
+  const streetLinePosFloorBuf = new Buffer({ data: streetLinePosFloor, usage, shrinkToFit: false });
+  const streetLinePosCeilBuf = new Buffer({ data: streetLinePosCeil, usage, shrinkToFit: false });
+  const linePosFloorBuf = new Buffer({ data: linePosFloor, usage, shrinkToFit: false });
+  const linePosCeilBuf = new Buffer({ data: linePosCeil, usage, shrinkToFit: false });
   const cFloorBuf = new Buffer({ data: cFloor, usage, shrinkToFit: false });
   const cCeilBuf = new Buffer({ data: cCeil, usage, shrinkToFit: false });
   const nodePosBuf = new Buffer({ data: nodePos, usage, shrinkToFit: false });
 
   const geometry = new Geometry({
     attributes: {
-      aPosition: { buffer: linePosBuf, format: "float32x2" },
+      aPositionFloor: { buffer: linePosFloorBuf, format: "float32x2" },
+      aPositionCeil: { buffer: linePosCeilBuf, format: "float32x2" },
       aCFloor: { buffer: cFloorBuf, format: "float32" },
       aCCeil: { buffer: cCeilBuf, format: "float32" },
     },
@@ -381,6 +392,7 @@ export async function createCongestionRenderer(
   });
 
   const streetUniforms = new UniformGroup({
+    uFrac: { value: 0, type: "f32" },
     uScale: { value: 1, type: "f32" },
     uCenter: { value: new Float32Array([0, 0]), type: "vec2<f32>" },
     uViewScale: { value: 1, type: "f32" },
@@ -392,7 +404,8 @@ export async function createCongestionRenderer(
   });
   const streetGeometry = new Geometry({
     attributes: {
-      aPosition: { buffer: streetLinePosBuf, format: "float32x2" },
+      aPositionFloor: { buffer: streetLinePosFloorBuf, format: "float32x2" },
+      aPositionCeil: { buffer: streetLinePosCeilBuf, format: "float32x2" },
     },
     topology: "line-list",
   });
@@ -432,16 +445,20 @@ export async function createCongestionRenderer(
   app.stage.addChild(streetMesh, mesh, nodeMesh);
 
   return {
-    streetLinePos,
-    linePos,
+    streetLinePosFloor,
+    streetLinePosCeil,
+    linePosFloor,
+    linePosCeil,
     nodePos,
     cFloor,
     cCeil,
     uploadPositions() {
-      linePosBuf.update();
+      linePosFloorBuf.update();
+      linePosCeilBuf.update();
     },
     uploadStreetPositions() {
-      streetLinePosBuf.update();
+      streetLinePosFloorBuf.update();
+      streetLinePosCeilBuf.update();
     },
     uploadNodes() {
       nodePosBuf.update();
@@ -452,6 +469,7 @@ export async function createCongestionRenderer(
     },
     setFrac(frac: number) {
       uniforms.uniforms.uFrac = frac;
+      streetUniforms.uniforms.uFrac = frac;
     },
     setScale(scale: number) {
       uniforms.uniforms.uScale = scale;

@@ -59,8 +59,8 @@ export default function BusCanvas({ layout, onMoment, className }: Props) {
           )}
         </div>
       )}
-      <div className="pointer-events-none absolute right-5 top-16 z-20 flex flex-col items-end gap-2 text-[10px] uppercase tracking-[0.2em] text-white/40">
-        <span>Scroll to zoom · drag to pan</span>
+      <div className="pointer-events-none absolute right-4 top-24 z-20 flex flex-col items-end gap-2 text-[10px] uppercase tracking-[0.2em] text-white/40 sm:right-5 sm:top-16">
+        <span className="hidden sm:inline">Scroll to zoom · drag to pan</span>
         <button
           type="button"
           onClick={reset}

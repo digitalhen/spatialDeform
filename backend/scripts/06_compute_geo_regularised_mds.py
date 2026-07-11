@@ -18,7 +18,8 @@ from cartogram import config
 from cartogram.geo import geo_meters
 from cartogram.graph import lonlat_array
 from cartogram.io import read_json, write_json
-from cartogram.mds import fit_scale, landmark_embed, normalize_layouts, place_nodes
+from cartogram.mds import normalize_layouts
+from cartogram.warp import LandmarkWarpConfig, landmark_distance_warp_layouts
 
 
 def main() -> None:
@@ -55,46 +56,30 @@ def main() -> None:
     anchor_set = set(anchors.get("anchors", []))
     is_anchor = np.array([i in anchor_set for i in net_node_ids])
 
-    # Per-node geo weights, scaled by L so lam_geo is ~[0,1] against L landmark
-    # stress terms; anchors are boosted. Smoothness likewise scaled by L.
-    node_geo_coef = args.lam_geo * L * importance
-    node_geo_coef = np.where(is_anchor, node_geo_coef * args.anchor_boost, node_geo_coef)
-    node_smooth = args.lam_smooth * L
-
-    # Scale s: fit free-flow node->landmark times to geographic node->landmark
-    # distances, shared across timeframes so a slower hour grows. Computed
-    # directly as (n, L) to avoid an n x n pairwise matrix at ~20k stops.
-    geo_l_pts = geo[landmark_idx]
-    geo_dl = np.sqrt(((geo[:, None, :] - geo_l_pts[None, :, :]) ** 2).sum(-1))
-    s = fit_scale(free_mat, geo_dl, np.ones_like(free_mat))
+    warp_config = LandmarkWarpConfig(
+        lam_geo=args.lam_geo,
+        lam_smooth=args.lam_smooth,
+        anchor_boost=args.anchor_boost,
+        landmark_iters=args.iters,
+        node_iters=args.node_iters,
+    )
+    distance_by_tf = {tf: mats[k] for k, tf in enumerate(tf_ids)}
+    layouts, s = landmark_distance_warp_layouts(
+        geo=geo,
+        distances_by_state=distance_by_tf,
+        free_distances=free_mat,
+        landmark_idx=landmark_idx,
+        config=warp_config,
+        state_order=tf_ids,
+        importance=importance,
+        is_anchor=is_anchor,
+    )
     print(f"{args.city}: n={n}, L={L}, scale s={s:.4f}, "
           f"lam_geo={args.lam_geo}, lam_smooth={args.lam_smooth}")
 
-    # Landmark-only weights (dense subproblem).
-    geo_l = geo[landmark_idx]
-    imp_l = importance[landmark_idx]
-    anc_l = is_anchor[landmark_idx]
-    factor_l = (L - 1) / 2.0
-    geo_coef_l = factor_l * args.lam_geo * imp_l
-    geo_coef_l = np.where(anc_l, geo_coef_l * args.anchor_boost, geo_coef_l)
-    smooth_l = factor_l * args.lam_smooth
-
-    layouts: dict[str, np.ndarray] = {}
-    x_prev = None
-    yl_prev = None
-    for k, tf in enumerate(tf_ids):
-        d_nl = mats[k]                       # (n, L)
-        d_ll = d_nl[landmark_idx]            # (L, L)
-        yl = landmark_embed(d_ll, geo_l, yl_prev, geo_coef_l, smooth_l, s,
-                            x_init=yl_prev if yl_prev is not None else geo_l, iters=args.iters)
-        x = place_nodes(s * d_nl, geo, x_prev, node_geo_coef, node_smooth,
-                        yl, landmark_idx, x_init=x_prev if x_prev is not None else geo,
-                        iters=args.node_iters)
-        move = float(np.linalg.norm(x - geo, axis=1).mean())
+    for tf in tf_ids:
+        move = float(np.linalg.norm(layouts[tf] - geo, axis=1).mean())
         print(f"  {tf}: mean displacement {move:.1f} m")
-        layouts[tf] = np.asarray(x, dtype=float)
-        x_prev = x
-        yl_prev = yl
 
     norm = normalize_layouts(layouts)
     payload = {

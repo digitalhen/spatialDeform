@@ -64,6 +64,8 @@ def project_to_osm_streets(
     routed = 0
     fallback = 0
     dropped_edges = 0
+    same_osm_node_edges = 0
+    zero_length_edges = 0
     route_cache: dict[tuple[Any, Any], tuple[list[list[float]] | None, float]] = {}
     street_edges: list[Edge] = []
     for edge_num, edge in enumerate(edges, 1):
@@ -76,6 +78,8 @@ def project_to_osm_streets(
         if u is None or v is None or source_node is None or target_node is None:
             dropped_edges += 1
             continue
+        if u == v:
+            same_osm_node_edges += 1
 
         straight = haversine_m(
             float(source_node["lon"]),
@@ -101,9 +105,11 @@ def project_to_osm_streets(
 
         if not coords:
             fallback += 1
-            a = graph.nodes[u]
-            b = graph.nodes[v]
-            coords = [[float(a["x"]), float(a["y"])], [float(b["x"]), float(b["y"])]]
+            coords = _fallback_edge_coords(graph, u, v, source_node, target_node)
+            length = polyline_length_m(coords)
+        if length < 1.0:
+            zero_length_edges += 1
+            coords = _original_edge_coords(source_node, target_node)
             length = polyline_length_m(coords)
 
         updated = dict(edge)
@@ -128,6 +134,8 @@ def project_to_osm_streets(
         "fallback": fallback,
         "dropped_stops": dropped_stops,
         "dropped_edges": dropped_edges,
+        "same_osm_node_edges": same_osm_node_edges,
+        "zero_length_edges": zero_length_edges,
         "osm_nodes": graph.number_of_nodes(),
         "osm_edges": graph.number_of_edges(),
     }
@@ -203,6 +211,27 @@ def _route_coords(graph, source, target) -> list[list[float]] | None:
         else:
             coords.extend(segment)
     return coords or None
+
+
+def _fallback_edge_coords(graph, source, target, source_node: Node, target_node: Node) -> list[list[float]]:
+    if source == target:
+        return _original_edge_coords(source_node, target_node)
+    a = graph.nodes[source]
+    b = graph.nodes[target]
+    return [[float(a["x"]), float(a["y"])], [float(b["x"]), float(b["y"])]]
+
+
+def _original_edge_coords(source_node: Node, target_node: Node) -> list[list[float]]:
+    return [
+        [
+            float(source_node.get("original_lon", source_node["lon"])),
+            float(source_node.get("original_lat", source_node["lat"])),
+        ],
+        [
+            float(target_node.get("original_lon", target_node["lon"])),
+            float(target_node.get("original_lat", target_node["lat"])),
+        ],
+    ]
 
 
 def _edge_coords(graph, u, v) -> list[list[float]] | None:

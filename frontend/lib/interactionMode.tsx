@@ -11,7 +11,6 @@ import {
   type ReactNode,
 } from "react";
 import { useClock } from "@/lib/clock";
-import { bucketIdFromValue } from "@/lib/loadCity";
 import {
   bucketHoldBracket,
   bucketTransitionBracket,
@@ -83,10 +82,9 @@ export function InteractionModeProvider({
 
   const bucketIndexForValue = useCallback(
     (value: TemporalBucketValue) => {
-      const bucketId = bucketIdFromValue(value);
       return Math.max(
         0,
-        buckets.findIndex((b) => b.bucket_id === bucketId),
+        buckets.findIndex((b) => b.value === value),
       );
     },
     [buckets],

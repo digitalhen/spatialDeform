@@ -28,6 +28,31 @@ def test_smacof_recovers_target_distances():
     assert np.allclose(pairwise_dist(x), delta, atol=1e-2)
 
 
+def test_smacof_contracts_and_expands_with_time_distance_scale():
+    geo = np.array([
+        [-1.0, -1.0],
+        [1.0, -1.0],
+        [1.0, 1.0],
+        [-1.0, 1.0],
+    ])
+    delta = pairwise_dist(geo)
+    n = len(geo)
+    w = np.ones((n, n))
+    np.fill_diagonal(w, 0.0)
+    geo_coef = np.full(n, 0.02)
+
+    low = smacof(0.75 * delta, w, geo, None, geo_coef, 0.0, geo, iters=250)
+    baseline = smacof(delta, w, geo, None, geo_coef, 0.0, geo, iters=250)
+    high = smacof(1.25 * delta, w, geo, None, geo_coef, 0.0, geo, iters=250)
+
+    def mean_radius(x: np.ndarray) -> float:
+        center = x.mean(axis=0)
+        return float(np.linalg.norm(x - center, axis=1).mean())
+
+    assert mean_radius(low) < mean_radius(baseline)
+    assert mean_radius(high) > mean_radius(baseline)
+
+
 def test_anchor_boost_increases_geo_weight():
     n = 5
     w = np.ones((n, n))

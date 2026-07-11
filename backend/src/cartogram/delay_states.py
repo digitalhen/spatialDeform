@@ -25,37 +25,37 @@ class TemporalBucketDef(TypedDict):
 
 
 BUCKET_INTENSITY = {
-    "low": 0.0,
-    "peak": 1.0,
-    "daytime": 0.62,
-    "easing": 0.36,
+    "daytime": 0.0,
+    "low": 1.0,
+    "peak": 0.8,
+    "easing": 0.52,
 }
 
 TEMPORAL_BUCKETS: list[TemporalBucketDef] = [
     {
-        "bucket_id": "low",
-        "display_label": "LOW-DELAY BASELINE",
-        "timestamp_range": "05:00",
-        "representative_hour": "05",
+        "bucket_id": "daytime",
+        "display_label": "14:00 BASELINE",
+        "timestamp_range": "14:00",
+        "representative_hour": "14",
         "animation_order": 0,
     },
     {
-        "bucket_id": "peak",
-        "display_label": "PEAK DELAY",
-        "timestamp_range": "08:00",
-        "representative_hour": "08",
+        "bucket_id": "low",
+        "display_label": "EARLY LOW-DELAY CONTRAST",
+        "timestamp_range": "05:00",
+        "representative_hour": "05",
         "animation_order": 1,
     },
     {
-        "bucket_id": "daytime",
-        "display_label": "STABLE DAYTIME DELAY",
-        "timestamp_range": "11:00–21:00",
-        "representative_hour": "14",
+        "bucket_id": "peak",
+        "display_label": "MORNING PEAK DELAY",
+        "timestamp_range": "08:00",
+        "representative_hour": "08",
         "animation_order": 2,
     },
     {
         "bucket_id": "easing",
-        "display_label": "EASING LATE-EVENING DELAY",
+        "display_label": "LATE-EVENING CONTRAST",
         "timestamp_range": "23:00",
         "representative_hour": "23",
         "animation_order": 3,

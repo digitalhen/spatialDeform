@@ -74,8 +74,20 @@ export function useMDSAnimation(
     const canvas = canvasRef.current;
     if (!canvas || !layout || !subscribeBracket) return;
 
-    const { steps, n: N, geoNodes, geom, streetGeom, congestion, nodeNames, edgeRoutes, nodeRoutes } =
-      layout;
+    const {
+      steps,
+      n: N,
+      edges,
+      geoNodes,
+      geom,
+      streetGeom,
+      streetWarpOffsets,
+      warpOffsets,
+      congestion,
+      nodeNames,
+      edgeRoutes,
+      nodeRoutes,
+    } = layout;
     const E = geom.length;
 
     const edgeVertOffset = new Int32Array(E);
@@ -86,7 +98,12 @@ export function useMDSAnimation(
       totalLineVerts += Math.max(0, k - 1) * 2;
     }
     let totalStreetLineVerts = 0;
-    for (const pts of streetGeom) {
+    const streetPointOffset = new Int32Array(streetGeom.length);
+    let totalStreetPoints = 0;
+    for (let i = 0; i < streetGeom.length; i++) {
+      const pts = streetGeom[i];
+      streetPointOffset[i] = totalStreetPoints;
+      totalStreetPoints += pts.length;
       totalStreetLineVerts += Math.max(0, pts.length - 1) * 2;
     }
 
@@ -94,13 +111,15 @@ export function useMDSAnimation(
     let by0 = Infinity;
     let bx1 = -Infinity;
     let by1 = -Infinity;
-    for (let i = 0; i < geoNodes.length; i += 2) {
-      const x = geoNodes[i];
-      const y = geoNodes[i + 1];
-      if (x < bx0) bx0 = x;
-      if (y < by0) by0 = y;
-      if (x > bx1) bx1 = x;
-      if (y > by1) by1 = y;
+    for (const offsets of warpOffsets.length ? warpOffsets : [new Float32Array(geoNodes.length)]) {
+      for (let i = 0; i < geoNodes.length; i += 2) {
+        const x = geoNodes[i] + offsets[i];
+        const y = geoNodes[i + 1] + offsets[i + 1];
+        if (x < bx0) bx0 = x;
+        if (y < by0) by0 = y;
+        if (x > bx1) bx1 = x;
+        if (y > by1) by1 = y;
+      }
     }
     for (const pts of streetGeom) {
       for (const pt of pts) {
@@ -127,7 +146,6 @@ export function useMDSAnimation(
 
     const nodeClip = new Float32Array(N * 2);
     const nodeView = new Float32Array(N * 2);
-
     let width = canvas.getBoundingClientRect().width;
     let height = canvas.getBoundingClientRect().height;
     let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -137,6 +155,8 @@ export function useMDSAnimation(
     let destroyed = false;
     let loadedI = -1;
     let loadedJ = -1;
+    let loadedGeometryI = -1;
+    let loadedGeometryJ = -1;
     let lastTime = "";
     let lastLabel = "";
     let currentBracket: BucketBracket = {
@@ -148,18 +168,23 @@ export function useMDSAnimation(
       bucketIndex: 0,
     };
 
-    const fillStreetPositions = () => {
-      if (!renderer) return;
+    const fillStreetPositions = (target: Float32Array, stepIndex: number) => {
+      const offsets = streetWarpOffsets[stepIndex] ?? new Float32Array(totalStreetPoints * 2);
       let vi = 0;
-      for (const pts of streetGeom) {
+      for (let i = 0; i < streetGeom.length; i++) {
+        const pts = streetGeom[i];
+        const pointBase = streetPointOffset[i];
         for (let s = 0; s < pts.length - 1; s++) {
-          renderer.streetLinePos[vi++] = proj.clipX(pts[s].x);
-          renderer.streetLinePos[vi++] = proj.clipY(pts[s].y);
-          renderer.streetLinePos[vi++] = proj.clipX(pts[s + 1].x);
-          renderer.streetLinePos[vi++] = proj.clipY(pts[s + 1].y);
+          const p0 = pts[s];
+          const k0 = (pointBase + s) * 2;
+          const p1 = pts[s + 1];
+          const k1 = k0 + 2;
+          target[vi++] = proj.clipX(p0.x + offsets[k0]);
+          target[vi++] = proj.clipY(p0.y + offsets[k0 + 1]);
+          target[vi++] = proj.clipX(p1.x + offsets[k1]);
+          target[vi++] = proj.clipY(p1.y + offsets[k1 + 1]);
         }
       }
-      renderer.uploadStreetPositions();
     };
 
     const fillStep = (target: Float32Array, stepIndex: number) => {
@@ -181,29 +206,61 @@ export function useMDSAnimation(
       }
     };
 
-    const fillStreetAttachedPositions = () => {
+    const fillNodePositions = (fromIndex: number, toIndex: number, frac: number) => {
       if (!renderer) return;
+      const from = warpOffsets[fromIndex] ?? new Float32Array(N * 2);
+      const to = warpOffsets[toIndex] ?? from;
       const nodePos = renderer.nodePos;
       for (let i = 0; i < N; i++) {
-        nodeClip[i * 2] = proj.clipX(geoNodes[i * 2]);
-        nodeClip[i * 2 + 1] = proj.clipY(geoNodes[i * 2 + 1]);
+        const k = i * 2;
+        const dx = from[k] + (to[k] - from[k]) * frac;
+        const dy = from[k + 1] + (to[k + 1] - from[k + 1]) * frac;
+        const x = geoNodes[k] + dx;
+        const y = geoNodes[k + 1] + dy;
+        nodeClip[k] = proj.clipX(x);
+        nodeClip[k + 1] = proj.clipY(y);
         nodePos[i * 2] = nodeClip[i * 2];
         nodePos[i * 2 + 1] = nodeClip[i * 2 + 1];
       }
       renderer.uploadNodes();
+    };
 
-      const linePos = renderer.linePos;
+    const fillRoutePositions = (target: Float32Array, stepIndex: number) => {
+      const offsets = warpOffsets[stepIndex] ?? new Float32Array(N * 2);
       for (let i = 0; i < E; i++) {
         const pts = geom[i];
         let vi = edgeVertOffset[i] * 2;
+        const a = edges[i * 2];
+        const b = edges[i * 2 + 1];
+        const adx = offsets[a * 2];
+        const ady = offsets[a * 2 + 1];
+        const bdx = offsets[b * 2];
+        const bdy = offsets[b * 2 + 1];
         for (let s = 0; s < pts.length - 1; s++) {
-          linePos[vi++] = proj.clipX(pts[s].x);
-          linePos[vi++] = proj.clipY(pts[s].y);
-          linePos[vi++] = proj.clipX(pts[s + 1].x);
-          linePos[vi++] = proj.clipY(pts[s + 1].y);
+          const p0 = pts[s];
+          const x0 = p0.x + adx + (bdx - adx) * p0.t;
+          const y0 = p0.y + ady + (bdy - ady) * p0.t;
+          const p1 = pts[s + 1];
+          const x1 = p1.x + adx + (bdx - adx) * p1.t;
+          const y1 = p1.y + ady + (bdy - ady) * p1.t;
+          target[vi++] = proj.clipX(x0);
+          target[vi++] = proj.clipY(y0);
+          target[vi++] = proj.clipX(x1);
+          target[vi++] = proj.clipY(y1);
         }
       }
+    };
+
+    const fillGeometryPair = (fromIndex: number, toIndex: number) => {
+      if (!renderer) return;
+      fillRoutePositions(renderer.linePosFloor, fromIndex);
+      fillRoutePositions(renderer.linePosCeil, toIndex);
+      fillStreetPositions(renderer.streetLinePosFloor, fromIndex);
+      fillStreetPositions(renderer.streetLinePosCeil, toIndex);
       renderer.uploadPositions();
+      renderer.uploadStreetPositions();
+      loadedGeometryI = fromIndex;
+      loadedGeometryJ = toIndex;
     };
 
     const frame = (b: BucketBracket) => {
@@ -218,15 +275,16 @@ export function useMDSAnimation(
         loadedI = b.i;
         loadedJ = b.j;
       }
+      if (b.i !== loadedGeometryI || b.j !== loadedGeometryJ) {
+        fillGeometryPair(b.i, b.j);
+      }
 
       const f = springSnap(b.frac);
+      fillNodePositions(b.i, b.j, f);
       renderer.setFrac(f);
       renderer.setView(vp.scale, vp.panX, vp.panY);
       renderer.setCenter(0, 0);
-      const stateIntensity =
-        (steps[b.i]?.visualIntensity ?? 0.5) +
-        ((steps[b.j]?.visualIntensity ?? 0.5) - (steps[b.i]?.visualIntensity ?? 0.5)) * f;
-      renderer.setScale(1 - stateIntensity * 0.06);
+      renderer.setScale(1);
 
       const pointSize = Math.min(10, 3 + vp.scale * 0.35);
       renderer.setNodes(pointSize, 0);
@@ -251,8 +309,8 @@ export function useMDSAnimation(
     const ro = new ResizeObserver(() => {
       measure();
       renderer?.resize(width, height, dpr);
-      fillStreetPositions();
-      fillStreetAttachedPositions();
+      loadedGeometryI = -1;
+      loadedGeometryJ = -1;
       frame(currentBracket);
     });
     ro.observe(canvas);
@@ -292,18 +350,28 @@ export function useMDSAnimation(
 
         if (vp.scale < 4) return null;
 
-        const linePos = renderer?.linePos;
-        if (!linePos) return null;
+        const linePosFloor = renderer?.linePosFloor;
+        const linePosCeil = renderer?.linePosCeil;
+        if (!linePosFloor || !linePosCeil) return null;
 
         const routeRadius = clipRadiusPx(8, rect, vp.scale);
+        const geometryFrac = springSnap(currentBracket.frac);
         let bestEdge = -1;
         let bestEdgeD = routeRadius;
         for (let i = 0; i < E; i++) {
           const start = edgeVertOffset[i] * 2;
           const end = (i + 1 < E ? edgeVertOffset[i + 1] : totalLineVerts) * 2;
           for (let vi = start; vi < end; vi += 4) {
-            const ax = applyView(linePos[vi], linePos[vi + 1], vp);
-            const bx = applyView(linePos[vi + 2], linePos[vi + 3], vp);
+            const ax = applyView(
+              linePosFloor[vi] + (linePosCeil[vi] - linePosFloor[vi]) * geometryFrac,
+              linePosFloor[vi + 1] + (linePosCeil[vi + 1] - linePosFloor[vi + 1]) * geometryFrac,
+              vp,
+            );
+            const bx = applyView(
+              linePosFloor[vi + 2] + (linePosCeil[vi + 2] - linePosFloor[vi + 2]) * geometryFrac,
+              linePosFloor[vi + 3] + (linePosCeil[vi + 3] - linePosFloor[vi + 3]) * geometryFrac,
+              vp,
+            );
             const d = distToSegment(x, y, ax[0], ax[1], bx[0], bx[1]);
             if (d < bestEdgeD) {
               bestEdgeD = d;
@@ -339,8 +407,8 @@ export function useMDSAnimation(
           return;
         }
         renderer = r;
-        fillStreetPositions();
-        fillStreetAttachedPositions();
+        fillGeometryPair(currentBracket.i, currentBracket.j);
+        fillNodePositions(currentBracket.i, currentBracket.j, springSnap(currentBracket.frac));
         unsubscribe = subscribeBracket(frame);
         if (rerenderRef) {
           rerenderRef.current = () => frame(currentBracket);

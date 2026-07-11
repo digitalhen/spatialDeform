@@ -18,17 +18,17 @@ interface Props {
 
 export function TemporalBucketSelect({ buckets, value, onChange }: Props) {
   const data = buckets.map((bucket) => ({
-    id: bucket.bucket_id,
+    id: bucket.value,
     label: bucket.display_label,
     value: bucket.value,
     description: bucket.timestamp_range,
     icon: BUCKET_ICONS[bucket.bucket_id] ?? "⏱",
     custom: (
-      <label htmlFor={`${bucket.bucket_id}-radio`}>
+      <label htmlFor={`${bucket.value}-radio`}>
         <input
           type="radio"
           name="temporal-bucket"
-          id={`${bucket.bucket_id}-radio`}
+          id={`${bucket.value}-radio`}
           checked={bucket.value === value}
           readOnly
         />

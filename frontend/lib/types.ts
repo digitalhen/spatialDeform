@@ -5,11 +5,7 @@
 export type DelayBucket = "low" | "peak" | "daytime" | "easing";
 
 /** Snake_case values used by the temporal bucket Select control. */
-export type TemporalBucketValue =
-  | "low_delay_baseline"
-  | "peak_delay"
-  | "stable_daytime_delay"
-  | "easing_late_evening_delay";
+export type TemporalBucketValue = string;
 
 export interface TemporalBucketJSON {
   bucket_id: DelayBucket;
@@ -31,6 +27,9 @@ export interface TemporalBucket extends TemporalBucketJSON {
 export interface MDSLayoutJSON {
   version?: string;
   city: string;
+  visual_baseline?: {
+    timeframe_id: string;
+  };
   temporal_buckets?: TemporalBucketJSON[];
   timeframes: {
     id: string;
@@ -94,12 +93,18 @@ export interface MDSLayout {
   edges: Int32Array;
   /** Geographic node positions, normalized into the same 0..1 frame as geom. */
   geoNodes: Float32Array;
-  /** Per-edge polyline shapes, normalized to geographic 0..1 with chord t. */
+  /** Per-edge routed OSM polyline with progress along its endpoint chord. */
   geom: { x: number; y: number; t: number }[][];
-  /** Static OSMnx street-reference polylines, normalized in the same frame. */
+  /** OSMnx street-reference polylines, normalized in the same frame. */
   streetGeom: { x: number; y: number }[][];
+  /** Per step, smooth node-derived offsets aligned with flattened streetGeom points. */
+  streetWarpOffsets: Float32Array[];
   /** Per step, node positions as Float32Array of length 2*n. */
   layouts: Float32Array[];
+  /** Index of the geographic visual baseline in layouts/steps. */
+  baselineStepIndex: number;
+  /** Smoothed baseline-relative node offsets for each step. */
+  warpOffsets: Float32Array[];
   /** Per step, per-edge congestion as Float32Array of length E. */
   congestion: Float32Array[];
   /** Bus stop labels aligned with node indices. */

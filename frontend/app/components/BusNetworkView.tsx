@@ -82,20 +82,20 @@ function DetailInner({ layout }: { layout: MDSLayout }) {
         <BusCanvas layout={layout} onMoment={onMoment} className="block h-full w-full" />
       </div>
 
-      <header className="pointer-events-none absolute left-5 top-5 z-20 flex max-w-md flex-col gap-1.5">
-        <h1 className="text-xl font-semibold tracking-[0.28em] text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-2xl">
+      <header className="pointer-events-none absolute left-4 top-5 z-20 flex max-w-[12rem] flex-col gap-1.5 sm:left-5 sm:max-w-md">
+        <h1 className="text-base font-semibold tracking-[0.2em] text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-2xl sm:tracking-[0.28em]">
           BREATHING CITY
         </h1>
-        <p className="text-[11px] leading-5 text-white/55 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+        <p className="hidden text-[11px] leading-5 text-white/55 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)] sm:block">
           London bus network pulsing through baseline, peak, daytime, and evening delay states.
         </p>
       </header>
 
-      <div className="pointer-events-none absolute right-5 top-5 z-20 flex max-w-[min(20rem,calc(100vw-2.5rem))] flex-col items-end gap-1 text-right">
-        <div className="text-sm font-semibold uppercase tracking-[0.22em] text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-base">
+      <div className="pointer-events-none absolute right-4 top-5 z-20 flex max-w-[9.5rem] flex-col items-end gap-1 text-right sm:right-5 sm:max-w-[min(20rem,calc(100vw-2.5rem))]">
+        <div className="text-[10px] font-semibold uppercase leading-4 tracking-[0.14em] text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] sm:text-base sm:tracking-[0.22em]">
           {moment.label}
         </div>
-        <div className="font-mono text-xs tracking-[0.18em] text-white/55 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)]">
+        <div className="font-mono text-[10px] tracking-[0.14em] text-white/55 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)] sm:text-xs sm:tracking-[0.18em]">
           {moment.time}
         </div>
       </div>

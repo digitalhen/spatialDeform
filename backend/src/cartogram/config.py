@@ -24,7 +24,7 @@ BOOTSTRAP_GEOJSON = FRONTEND_DATA / "london.geojson"
 V_FALLBACK = 8.0  # m/s, fallback bus speed when an edge has no time anywhere
 
 # Representative hours of day to animate (the "pulse"). Timetable run times are
-# bucketed to the nearest of these. Morning (08) and evening (18) peaks included.
+# bucketed to the nearest of these, with commute candidate hours included.
 TIMEFRAME_HOURS = [5, 8, 11, 14, 17, 18, 21, 23]
 
 # Schedule day-type preference when reading TfL timetables.
@@ -41,13 +41,13 @@ DIURNAL: dict[str, tuple[str, float]] = {
 # many edges report their minimum scheduled time in most buckets. These settings
 # preserve per-edge timetable variation but increase visual contrast and blend in
 # a global day profile so peak periods visibly expand.
-TRAVEL_TIME_CONTRAST = 5.0
-TRAVEL_TIME_DIURNAL_BLEND = 0.45
-MAX_TRAVEL_TIME_RATIO = 4.0
+TRAVEL_TIME_CONTRAST = 6.0
+TRAVEL_TIME_DIURNAL_BLEND = 0.0
+MAX_TRAVEL_TIME_RATIO = 5.0
 
 # --- MDS solver ------------------------------------------------------------
-LAM_GEO = 0.0015     # geographic anchor weight (large -> hugs the real map)
-LAM_SMOOTH = 0.0015 # temporal smoothness between consecutive timeframes
+LAM_GEO = 0.0007     # lower anchor weight gives travel-time stress more influence
+LAM_SMOOTH = 0.0009  # retain continuity while allowing a stronger daily pulse
 ANCHOR_BOOST = 25.0  # extra geo weight for anchor=true stops
 MDS_ITERS = 3000         # dense SMACOF iterations for the landmark embedding
 NODE_ITERS = 60         # per-node placement iterations against landmarks
@@ -63,10 +63,10 @@ OSM_MAX_SNAP_M = 350.0
 OSM_ROUTE_MAX_FACTOR = 8.0
 OSM_ROUTE_MAX_EXTRA_M = 600.0
 
-# Drop rendered edges whose endpoints separate too far in the normalised
-# cartogram layout. These are usually timetable/topology joins that become
-# distracting visual rays; raw network data is left untouched.
-MAX_RENDER_EDGE_LAYOUT_DIST = 0.08
+# Optional render-only edge culls. Baseline-relative frontend warping preserves
+# OSM route geometry, so these are disabled by default.
+MAX_RENDER_EDGE_LAYOUT_DIST = 0.0
+MAX_RENDER_EDGE_WARPED_LAYOUT_DIST = 0.0
 KEEP_LARGEST_RENDER_COMPONENT = True
 
 # --- Filenames -------------------------------------------------------------
