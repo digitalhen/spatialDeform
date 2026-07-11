@@ -28,6 +28,11 @@ dependencies = [
     "shapely>=2.0",
 ]
 
+[project.optional-dependencies]
+plot = [
+    "matplotlib>=3.8",
+]
+
 [project.urls]
 Homepage = "https://github.com/jasoncpit/dynamic-street-network"
 Repository = "https://github.com/jasoncpit/dynamic-street-network"
@@ -39,6 +44,7 @@ dev = [
     "pytest-cov>=5",
 ]
 docs = [
+    "matplotlib>=3.8",
     "mkdocs-material>=9.6",
     "mkdocstrings[python]>=0.29",
 ]

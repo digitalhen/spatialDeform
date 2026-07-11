@@ -26,7 +26,8 @@ edges = gpd.GeoDataFrame(
 )
 ```
 
-Each row is one graph edge. Travel costs must be positive and finite.
+Each row is one graph edge. Travel costs must be positive. Missing values fail
+fast unless you select an explicit [missing-cost policy](user-guide/input-data.md#travel-costs).
 
 ## 2. Fit and transform
 
@@ -116,7 +117,7 @@ that case, callers must provide a planar CRS.
 ## Next steps
 
 - Learn the exact [input data contract](user-guide/input-data.md).
+- Follow the visual [map example](map-example.md), including missing costs.
 - Tune the [regularized MDS objective](user-guide/mds.md).
 - Compare the deterministic [Isomap backend](user-guide/isomap.md).
 - Keep several hours comparable with [a shared scale](user-guide/multiple-scenarios.md).
-

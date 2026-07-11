@@ -126,7 +126,83 @@ def test_disconnected_network_has_actionable_error():
         SpatialDeformer(source=None, target=None).fit(edges)
 
 
-@pytest.mark.parametrize("costs", [[0, 1, 1, 1, 1], [1, np.nan, 1, 1, 1]])
-def test_costs_must_be_positive_and_finite(costs):
+@pytest.mark.parametrize("costs", [[0, 1, 1, 1, 1], [-1, 1, 1, 1, 1]])
+def test_resolved_costs_must_be_positive(costs):
     with pytest.raises(ValueError, match="positive finite"):
         SpatialDeformer().fit(square_edges(), y=costs)
+
+
+def test_missing_cost_defaults_to_actionable_error():
+    with pytest.raises(ValueError, match="Missing travel costs.*missing_cost"):
+        SpatialDeformer().fit(square_edges(), y=[1, np.nan, 1, 1, 1])
+
+
+def test_missing_cost_drop_excludes_fit_edge_but_transforms_all_rows():
+    edges = square_edges()
+    costs = edges["travel_cost"].to_numpy(copy=True)
+    costs[4] = np.nan
+    model = SpatialDeformer(missing_cost="drop").fit(edges, y=costs)
+
+    assert model.dropped_edges_ == [4]
+    assert model.imputed_edges_ == []
+    assert model.n_edges_in_ == 5
+    assert model.n_edges_used_ == 4
+    assert model.edge_mask_.tolist() == [True, True, True, True, False]
+    assert len(model.transform(edges)) == len(edges)
+
+
+def test_missing_cost_length_uses_working_geometry_and_speed():
+    edges = square_edges()
+    costs = edges["travel_cost"].to_numpy(copy=True)
+    costs[4] = np.nan
+    model = SpatialDeformer(missing_cost="length", fallback_speed=2.0).fit(
+        edges, y=costs
+    )
+
+    assert model.imputed_edges_ == [4]
+    assert model.dropped_edges_ == []
+    assert model.costs_[4] == pytest.approx(edges.geometry.iloc[4].length / 2.0)
+
+
+def test_missing_cost_median_supports_groups_and_global_fallback():
+    edges = square_edges()
+    edges["road_class"] = ["local", "local", "local", "local", "express"]
+    costs = np.array([1.0, np.nan, 3.0, np.nan, np.nan])
+    model = SpatialDeformer(missing_cost="median", impute_by="road_class").fit(
+        edges, y=costs
+    )
+
+    assert model.imputed_edges_ == [1, 3, 4]
+    assert model.costs_.tolist() == [1.0, 2.0, 3.0, 2.0, 2.0]
+
+
+def test_missing_cost_callable_is_clonable_and_audited():
+    edges = square_edges()
+
+    def fill_with_ten(_edges, values):
+        return np.where(np.isfinite(values), values, 10.0)
+
+    configured = SpatialDeformer(missing_cost=fill_with_ten)
+    model = clone(configured).fit(edges, y=[1, np.nan, 1, 1, 1])
+
+    assert model.imputed_edges_ == [1]
+    assert model.costs_[1] == 10.0
+    assert model.get_params()["missing_cost"] is fill_with_ten
+
+
+def test_missing_cost_median_requires_a_finite_reference():
+    with pytest.raises(ValueError, match="at least one finite"):
+        SpatialDeformer(missing_cost="median").fit(square_edges(), y=np.full(5, np.nan))
+
+
+def test_missing_cost_group_column_and_callable_shape_are_validated():
+    edges = square_edges()
+    with pytest.raises(ValueError, match="group column"):
+        SpatialDeformer(missing_cost="median", impute_by="missing").fit(
+            edges, y=[1, np.nan, 1, 1, 1]
+        )
+
+    with pytest.raises(ValueError, match="one cost per input edge"):
+        SpatialDeformer(missing_cost=lambda _edges, _values: [1.0]).fit(
+            edges, y=[1, np.nan, 1, 1, 1]
+        )

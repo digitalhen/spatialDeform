@@ -1,5 +1,24 @@
 # Examples
 
+For a complete, runnable visualization, see the [map example](map-example.md).
+
+## Missing edge costs
+
+```python
+model = SpatialDeformer(
+    cost="travel_time_s",
+    missing_cost="median",
+    impute_by="road_class",
+)
+warped = model.fit_transform(edges)
+
+print(model.imputed_edges_)
+print(model.costs_)
+```
+
+The map example colors imputed segments separately so data quality remains
+visible in exported figures.
+
 ## Cost column or `y`
 
 ```python
@@ -90,4 +109,3 @@ for stress, model in sorted(candidates, key=lambda item: item[0]):
 
 Do not select solely by stress. Review geographic recognizability and line
 crossing behavior as well.
-

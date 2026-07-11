@@ -28,9 +28,11 @@ uv add spatialdeform
 
 ## Quick start
 
-The input must have LineString or MultiLineString geometry and one positive
-travel-cost value per edge. `source` and `target` columns are recommended; if
-they are missing, line endpoints are used as node IDs.
+The input must have LineString or MultiLineString geometry and positive travel
+costs. Missing costs fail fast by default, or can be dropped, estimated from
+length, median-imputed, or resolved by a callable. `source` and `target`
+columns are recommended; if they are missing, line endpoints are used as node
+IDs.
 
 ```python
 import geopandas as gpd
@@ -51,6 +53,18 @@ warped_edges = model.fit_transform(edges)
 warped_nodes = model.get_nodes()
 
 print(model.scale_, model.normalized_stress_)
+```
+
+Missing-cost handling is explicit and auditable:
+
+```python
+model = SpatialDeformer(
+    cost="travel_time_s",
+    missing_cost="median",
+    impute_by="road_class",
+).fit(edges)
+
+print(model.imputed_edges_, model.costs_)
 ```
 
 You may pass travel costs as `y`, like a normal scikit-learn estimator:

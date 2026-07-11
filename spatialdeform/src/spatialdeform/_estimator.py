@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import geopandas as gpd
@@ -26,6 +27,16 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         graph shortest-path distances and aligns the result to the map.
     cost : str, default="travel_cost"
         Edge column used as travel cost when ``y`` is not passed to ``fit``.
+    missing_cost : {"error", "drop", "length", "median"} or callable, default="error"
+        Policy for NaN or infinite edge costs. A callable receives ``(X,
+        costs)`` and must return one resolved value per input edge.
+    fallback_speed : float, default=8.0
+        Working-CRS distance units per cost unit used by
+        ``missing_cost="length"``. For a metric CRS and costs in seconds this
+        is metres per second.
+    impute_by : str or None, default=None
+        Optional column used for groupwise median imputation. Groups without a
+        finite value fall back to the global median.
     source, target : str or None
         Edge endpoint identifier columns. When absent, rounded geometry
         endpoints define node identity.
@@ -72,6 +83,15 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         Final raw weighted stress.
     normalized_stress_ : float
         Stress divided by weighted squared target distances.
+    costs_ : ndarray of shape (n_edges,)
+        Resolved costs aligned with the input. Dropped positions remain NaN or
+        infinite and are excluded by ``edge_mask_``.
+    edge_mask_ : ndarray of shape (n_edges,)
+        Boolean mask of input edges used to fit the graph.
+    imputed_edges_ : list
+        Input index labels whose missing costs were imputed.
+    dropped_edges_ : list
+        Input index labels excluded by ``missing_cost="drop"``.
     """
 
     def __init__(
@@ -79,6 +99,9 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         *,
         backend: str = "mds",
         cost: str = "travel_cost",
+        missing_cost: str | Callable[[gpd.GeoDataFrame, np.ndarray], Any] = "error",
+        fallback_speed: float = 8.0,
+        impute_by: str | None = None,
         source: str | None = "source",
         target: str | None = "target",
         scale: str | float = "auto",
@@ -97,6 +120,9 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
     ) -> None:
         self.backend = backend
         self.cost = cost
+        self.missing_cost = missing_cost
+        self.fallback_speed = fallback_speed
+        self.impute_by = impute_by
         self.source = source
         self.target = target
         self.scale = scale
@@ -117,17 +143,18 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         """Fit the graph embedding from edge geometries and travel costs."""
         self._validate_hyperparameters()
         working, working_crs = prepare_working_edges(X, auto_project=self.auto_project)
+        costs, edge_mask, imputed, dropped = self._prepare_costs(X, working, y)
+        fit_working = working.loc[edge_mask].copy()
         graph = extract_graph(
-            working,
+            fit_working,
             source=self.source,
             target=self.target,
             node_precision=self.node_precision,
         )
-        costs = self._extract_costs(X, y)
         graph_distances = shortest_path_distances(
             len(graph.node_ids),
             graph.edge_indices,
-            costs,
+            costs[edge_mask],
             directed=self.directed,
             directed_policy=self.directed_policy,
         )
@@ -153,6 +180,12 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         self.stress_ = result.stress
         self.normalized_stress_ = result.normalized_stress
         self.n_iter_ = result.n_iter
+        self.costs_ = costs
+        self.edge_mask_ = edge_mask
+        self.imputed_edges_ = list(X.index[imputed])
+        self.dropped_edges_ = list(X.index[dropped])
+        self.n_edges_in_ = len(X)
+        self.n_edges_used_ = int(edge_mask.sum())
         self.working_crs_ = working_crs
         self.input_crs_ = X.crs
         self.n_features_in_ = len(X.columns)
@@ -200,7 +233,12 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         check_is_fitted(self, "embedding_")
         return -float(self.normalized_stress_)
 
-    def _extract_costs(self, X: gpd.GeoDataFrame, y: Any) -> np.ndarray:
+    def _prepare_costs(
+        self,
+        X: gpd.GeoDataFrame,
+        working: gpd.GeoDataFrame,
+        y: Any,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         if y is None:
             if self.cost not in X.columns:
                 raise ValueError(
@@ -212,9 +250,72 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         costs = np.asarray(values, dtype=float).reshape(-1)
         if len(costs) != len(X):
             raise ValueError(f"Expected {len(X)} travel costs, received {len(costs)}")
-        if not np.isfinite(costs).all() or np.any(costs <= 0):
-            raise ValueError("Travel costs must all be positive finite numbers")
-        return costs
+        costs = costs.copy()
+        missing = ~np.isfinite(costs)
+        dropped = np.zeros(len(costs), dtype=bool)
+        imputed = np.zeros(len(costs), dtype=bool)
+
+        if np.any(missing):
+            if callable(self.missing_cost):
+                resolved = np.asarray(
+                    self.missing_cost(X.copy(), costs.copy()), dtype=float
+                ).reshape(-1)
+                if len(resolved) != len(X):
+                    raise ValueError(
+                        "missing_cost callable must return one cost per input edge"
+                    )
+                costs = resolved
+                imputed = missing & np.isfinite(costs)
+            elif self.missing_cost == "error":
+                labels = list(X.index[missing])
+                raise ValueError(
+                    f"Missing travel costs at edge indices {labels!r}; set "
+                    "missing_cost to 'drop', 'length', 'median', or a callable"
+                )
+            elif self.missing_cost == "drop":
+                dropped = missing.copy()
+            elif self.missing_cost == "length":
+                lengths = working.geometry.length.to_numpy(dtype=float)
+                costs[missing] = lengths[missing] / float(self.fallback_speed)
+                imputed = missing.copy()
+            elif self.missing_cost == "median":
+                finite = np.isfinite(costs)
+                if not np.any(finite):
+                    raise ValueError(
+                        "missing_cost='median' requires at least one finite travel cost"
+                    )
+                global_median = float(np.median(costs[finite]))
+                if self.impute_by is None:
+                    costs[missing] = global_median
+                else:
+                    if self.impute_by not in X.columns:
+                        raise ValueError(
+                            f"Imputation group column {self.impute_by!r} is missing"
+                        )
+                    groups = X[self.impute_by].to_numpy()
+                    for position in np.flatnonzero(missing):
+                        group_mask = (groups == groups[position]) & finite
+                        costs[position] = (
+                            float(np.median(costs[group_mask]))
+                            if np.any(group_mask)
+                            else global_median
+                        )
+                imputed = missing.copy()
+            else:
+                raise ValueError(
+                    "missing_cost must be one of {'error', 'drop', 'length', "
+                    "'median'} or a callable"
+                )
+
+        edge_mask = ~dropped
+        if not np.any(edge_mask):
+            raise ValueError("Missing-cost handling removed every edge")
+        used = costs[edge_mask]
+        if not np.isfinite(used).all() or np.any(used <= 0):
+            raise ValueError(
+                "Resolved travel costs must all be positive finite numbers"
+            )
+        return costs, edge_mask, imputed, dropped
 
     def _to_working_crs(self, X: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
         working, _ = prepare_working_edges(X, auto_project=self.auto_project)
@@ -231,6 +332,18 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
     def _validate_hyperparameters(self) -> None:
         if self.backend not in {"mds", "isomap"}:
             raise ValueError("backend must be one of {'mds', 'isomap'}")
+        if not callable(self.missing_cost) and self.missing_cost not in {
+            "error",
+            "drop",
+            "length",
+            "median",
+        }:
+            raise ValueError(
+                "missing_cost must be one of {'error', 'drop', 'length', "
+                "'median'} or a callable"
+            )
+        if not np.isfinite(self.fallback_speed) or self.fallback_speed <= 0:
+            raise ValueError("fallback_speed must be a positive finite value")
         if not np.isfinite(self.geo_weight) or self.geo_weight < 0:
             raise ValueError("geo_weight must be a non-negative finite value")
         if self.spatial_weight not in {"uniform", "gaussian", "inverse"}:
