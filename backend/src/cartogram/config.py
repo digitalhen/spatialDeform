@@ -28,13 +28,24 @@ V_FALLBACK = 8.0  # m/s, fallback bus speed when an edge has no time anywhere
 TIMEFRAME_HOURS = [5, 8, 11, 14, 17, 18, 21, 23]
 
 # Schedule day-type preference when reading TfL timetables.
-SCHEDULE_PREFERENCE = ["Monday to Thursday", "Monday to Friday", "Friday", "Saturday", "Sunday"]
+SCHEDULE_PREFERENCE = [
+    "Monday to Thursday",
+    "Monday to Friday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+]
 
 # Synthetic fallback diurnal multipliers (x free-flow) if no timetable is found.
 DIURNAL: dict[str, tuple[str, float]] = {
-    "05": ("05:00", 1.00), "08": ("08:00", 2.10), "11": ("11:00", 1.45),
-    "14": ("14:00", 1.50), "17": ("17:00", 1.90), "18": ("18:00", 2.30),
-    "21": ("21:00", 1.30), "23": ("23:00", 1.05),
+    "05": ("05:00", 1.00),
+    "08": ("08:00", 2.10),
+    "11": ("11:00", 1.45),
+    "14": ("14:00", 1.50),
+    "17": ("17:00", 1.90),
+    "18": ("18:00", 2.30),
+    "21": ("21:00", 1.30),
+    "23": ("23:00", 1.05),
 }
 
 # Timetable-derived run times are often too flat for a visible cartogram pulse:
@@ -46,13 +57,13 @@ TRAVEL_TIME_DIURNAL_BLEND = 0.0
 MAX_TRAVEL_TIME_RATIO = 5.0
 
 # --- MDS solver ------------------------------------------------------------
-LAM_GEO = 0.0007     # lower anchor weight gives travel-time stress more influence
+LAM_GEO = 0.0007  # lower anchor weight gives travel-time stress more influence
 LAM_SMOOTH = 0.0009  # retain continuity while allowing a stronger daily pulse
 ANCHOR_BOOST = 25.0  # extra geo weight for anchor=true stops
-MDS_ITERS = 3000         # dense SMACOF iterations for the landmark embedding
-NODE_ITERS = 60         # per-node placement iterations against landmarks
-N_LANDMARKS = 1000      # pivot stops for landmark MDS (dense solve; all stops is too large)
-N_ANCHORS = 0           # subset of landmarks pinned hard to geography
+MDS_ITERS = 3000  # dense SMACOF iterations for the landmark embedding
+NODE_ITERS = 60  # per-node placement iterations against landmarks
+N_LANDMARKS = 1000  # pivot stops for landmark MDS (dense solve; all stops is too large)
+N_ANCHORS = 0  # subset of landmarks pinned hard to geography
 
 # --- OSM street projection -------------------------------------------------
 PROJECT_BUS_TO_OSM = True
@@ -75,6 +86,8 @@ HOURLY_EDGE_TIMES = "hourly-edge-times.json"
 ANCHORS = "bus-network-anchors.json"
 MATRICES = "travel-time-matrices.npz"
 OSM_GRAPHML = "london-osm-drive.graphml"
+TRAIN_NETWORK = "train-network.json"
+TRAIN_SEGMENT_DELAYS = "train-segment-delays.json"
 
 
 def city_layouts(city: str) -> str:

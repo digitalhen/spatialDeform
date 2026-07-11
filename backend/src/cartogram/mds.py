@@ -14,15 +14,13 @@ geographic anchor also fixes the absolute frame (no Procrustes needed).
 from __future__ import annotations
 
 import numpy as np
-from scipy.linalg import cho_factor, cho_solve
-
-from .geo import pairwise_dist
+from spatialdeform import spatial_smacof
 
 
 def fit_scale(d_target: np.ndarray, d_geo: np.ndarray, w: np.ndarray) -> float:
     """Least-squares scale s minimising sum w (d_geo - s*d_target)^2."""
     num = float((w * d_geo * d_target).sum())
-    den = float((w * d_target ** 2).sum())
+    den = float((w * d_target**2).sum())
     return num / den if den > 0 else 1.0
 
 
@@ -51,29 +49,18 @@ def smacof(
     x_init: np.ndarray,
     iters: int,
 ) -> np.ndarray:
-    n = delta.shape[0]
-    w = w.copy()
-    np.fill_diagonal(w, 0.0)
-
-    v = np.diag(w.sum(axis=1)) - w
-    diag_add = geo_coef + (smooth_coef if x_prev is not None else 0.0)
-    m = v + np.diag(diag_add)
-    cho = cho_factor(m)
-
-    rhs_const = geo_coef[:, None] * geo
-    if x_prev is not None and smooth_coef > 0:
-        rhs_const = rhs_const + smooth_coef * x_prev
-
-    x = x_init.copy()
-    eye = np.diag_indices(n)
-    for _ in range(iters):
-        dx = pairwise_dist(x)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ratio = np.where(dx > 1e-9, w * delta / dx, 0.0)
-        b = -ratio
-        b[eye] = ratio.sum(axis=1)
-        x = cho_solve(cho, b @ x + rhs_const)
-    return x
+    coordinates, _ = spatial_smacof(
+        delta,
+        geo,
+        pair_weights=w,
+        coordinate_weights=geo_coef,
+        previous_coordinates=x_prev,
+        temporal_weight=smooth_coef,
+        init=x_init,
+        max_iter=iters,
+        tol=None,
+    )
+    return coordinates
 
 
 def landmark_embed(
@@ -93,10 +80,10 @@ def landmark_embed(
 
 
 def place_nodes(
-    delta_nl: np.ndarray,      # (n, L) target distances node->landmark (s * travel time)
-    geo: np.ndarray,           # (n, 2)
+    delta_nl: np.ndarray,  # (n, L) target distances node->landmark (s * travel time)
+    geo: np.ndarray,  # (n, 2)
     x_prev: np.ndarray | None,
-    geo_coef: np.ndarray,      # (n,)
+    geo_coef: np.ndarray,  # (n,)
     smooth_coef: float,
     landmark_pos: np.ndarray,  # (L, 2) fixed
     landmark_idx: np.ndarray,
@@ -121,9 +108,9 @@ def place_nodes(
     y_sum = y.sum(axis=0)[None, :]
     x = x_init.astype(np.float32).copy()
     for _ in range(iters):
-        diff = x[:, None, :] - y[None, :, :]            # (n, L, 2)
-        dist = np.sqrt(np.maximum((diff ** 2).sum(-1), 1e-12))  # (n, L)
-        ratio = delta / dist                             # (n, L)
+        diff = x[:, None, :] - y[None, :, :]  # (n, L, 2)
+        dist = np.sqrt(np.maximum((diff**2).sum(-1), 1e-12))  # (n, L)
+        ratio = delta / dist  # (n, L)
         term = y_sum + (ratio[..., None] * diff).sum(axis=1)  # (n, 2)
         x = (term + base) / denom[:, None]
         x[landmark_idx] = y

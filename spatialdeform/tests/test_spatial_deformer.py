@@ -4,7 +4,7 @@ import pytest
 from shapely.geometry import LineString, MultiLineString
 from sklearn.base import clone
 
-from spatialdeform import SpatialDeformer
+from spatialdeform import SpatialDeformer, spatial_smacof
 
 
 def square_edges(*, crs="EPSG:3857"):
@@ -206,3 +206,26 @@ def test_missing_cost_group_column_and_callable_shape_are_validated():
         SpatialDeformer(missing_cost=lambda _edges, _values: [1.0]).fit(
             edges, y=[1, np.nan, 1, 1, 1]
         )
+
+
+def test_spatial_smacof_supports_vector_anchors_and_temporal_reference():
+    delta = np.array([[0.0, 2.0], [2.0, 0.0]])
+    geographic = np.array([[0.0, 0.0], [1.0, 0.0]])
+    previous = np.array([[0.0, 0.0], [1.5, 0.0]])
+
+    result, n_iter = spatial_smacof(
+        delta,
+        geographic,
+        coordinate_weights=np.array([10.0, 0.1]),
+        previous_coordinates=previous,
+        temporal_weight=2.0,
+        max_iter=20,
+        tol=None,
+    )
+
+    assert result.shape == (2, 2)
+    assert np.isfinite(result).all()
+    assert n_iter == 20
+    assert np.linalg.norm(result[0] - geographic[0]) < np.linalg.norm(
+        result[1] - geographic[1]
+    )

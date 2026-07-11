@@ -14,6 +14,9 @@ class Node(TypedDict, total=False):
     naptan_id: str
     anchor: bool
     importance: float
+    mode: str
+    modes: list[str]
+    lines: list[str]
 
 
 class Edge(TypedDict, total=False):
@@ -26,6 +29,8 @@ class Edge(TypedDict, total=False):
     length_m: float
     geometry: list[list[float]]  # [[lon, lat], ...]
     travel_times: dict[str, float]  # timeframe_id -> seconds
+    mode: str
+    modes: list[str]
 
 
 class Timeframe(TypedDict):
@@ -60,6 +65,10 @@ class OutNode(TypedDict, total=False):
     lon: float
     anchor: bool
     layouts: dict[str, list[float]]  # timeframe_id -> [x, y] (0..1)
+    type: str
+    mode: str
+    modes: list[str]
+    routes: list[str]
 
 
 class OutEdge(TypedDict, total=False):
@@ -69,6 +78,11 @@ class OutEdge(TypedDict, total=False):
     routes: list[str]
     geometry: list[list[float]]
     congestion: dict[str, float]  # timeframe_id -> 0..1
+    mode: str
+    modes: list[str]
+    travel_times: dict[str, float]
+    scheduled_delay_seconds: dict[str, float]
+    current_status: dict
 
 
 class Cartogram(TypedDict):

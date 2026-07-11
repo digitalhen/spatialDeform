@@ -41,7 +41,7 @@ function BusNetworkShell() {
       <main className="relative flex h-dvh w-full items-center justify-center bg-black">
         <div className="flex flex-col items-center gap-3 text-white/70">
           <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/20 border-t-white/80" />
-          <span className="text-xs uppercase tracking-[0.3em]">Loading bus network</span>
+          <span className="text-xs uppercase tracking-[0.3em]">Loading transport network</span>
         </div>
       </main>
     );
@@ -50,7 +50,7 @@ function BusNetworkShell() {
   if (error || !layout) {
     return (
       <main className="relative flex h-dvh w-full items-center justify-center bg-black">
-        <span className="text-sm text-white/70">Couldn&apos;t load the bus network.</span>
+        <span className="text-sm text-white/70">Couldn&apos;t load the transport network.</span>
       </main>
     );
   }
@@ -87,7 +87,7 @@ function DetailInner({ layout }: { layout: MDSLayout }) {
           BREATHING CITY
         </h1>
         <p className="hidden text-[11px] leading-5 text-white/55 drop-shadow-[0_1px_6px_rgba(0,0,0,0.9)] sm:block">
-          London bus network pulsing through baseline, peak, daytime, and evening delay states.
+          London bus and rail networks pulsing through baseline, peak, daytime, and evening delay states.
         </p>
       </header>
 

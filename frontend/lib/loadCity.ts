@@ -2,6 +2,7 @@ import type {
   DelayBucket,
   MDSLayout,
   MDSLayoutJSON,
+  NetworkMode,
   TemporalBucket,
   TemporalBucketJSON,
   TemporalBucketValue,
@@ -199,10 +200,20 @@ export async function loadBusCartogram(): Promise<MDSLayout> {
     });
     return arr;
   });
+  const edgeDelaySeconds = tfIds.map((tf) => {
+    const arr = new Float32Array(E);
+    valid.forEach((e, i) => {
+      arr[i] = e.scheduled_delay_seconds?.[tf] ?? 0;
+    });
+    return arr;
+  });
 
   const nodeNames = j.nodes.map((nd) => nd.name?.trim() || nd.id);
   const nodeIds = j.nodes.map((nd) => nd.id);
   const edgeRoutes = valid.map((e) => e.routes ?? []);
+  const edgeModes = valid.map((e) => (e.mode ?? "bus") as NetworkMode);
+  const edgeCurrentStatus = valid.map((e) => e.current_status ?? null);
+  const nodeModes = j.nodes.map((nd) => (nd.mode ?? "bus") as NetworkMode);
 
   const nodeRoutes: string[][] = Array.from({ length: N }, () => []);
   valid.forEach((e) => {
@@ -232,7 +243,12 @@ export async function loadBusCartogram(): Promise<MDSLayout> {
     nodeNames,
     nodeIds,
     edgeRoutes,
+    edgeModes,
+    edgeCurrentStatus,
+    edgeDelaySeconds,
     nodeRoutes,
+    nodeModes,
+    networkSummary: j.network_summary,
   };
 }
 

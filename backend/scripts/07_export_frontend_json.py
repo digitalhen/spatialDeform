@@ -17,6 +17,7 @@ from cartogram import config
 from cartogram.export import build_cartogram
 from cartogram.graph import edge_endpoints
 from cartogram.io import read_json, write_json
+from cartogram.rail_overlay import attach_rail_overlay
 from cartogram.travel_times import congestion as compute_congestion
 from cartogram.travel_times import time_arrays
 
@@ -98,9 +99,12 @@ def delay_contrast_targets(
     Strength is positive and normalized 0..1; contraction/expansion direction is
     carried by the underlying MDS delta and signed regional congestion contrast.
     """
-    baseline_delay = float(state_by_id.get(baseline_tf, {}).get("raw_average_delay", 0.0))
+    baseline_delay = float(
+        state_by_id.get(baseline_tf, {}).get("raw_average_delay", 0.0)
+    )
     contrast = {
-        tf: float(state_by_id.get(tf, {}).get("raw_average_delay", baseline_delay)) - baseline_delay
+        tf: float(state_by_id.get(tf, {}).get("raw_average_delay", baseline_delay))
+        - baseline_delay
         for tf in tf_ids
     }
     max_abs = max((abs(v) for v in contrast.values()), default=0.0)
@@ -116,7 +120,9 @@ def delay_contrast_targets(
     return targets, contrast
 
 
-def delay_intensities(state_by_id: dict[str, dict], tf_ids: list[str]) -> dict[str, float]:
+def delay_intensities(
+    state_by_id: dict[str, dict], tf_ids: list[str]
+) -> dict[str, float]:
     """Normalize measured delay into a 0..1 visual congestion intensity."""
     values = {
         tf: float(state_by_id.get(tf, {}).get("raw_average_delay", 0.0))
@@ -131,7 +137,9 @@ def delay_intensities(state_by_id: dict[str, dict], tf_ids: list[str]) -> dict[s
     return {tf: (value - low) / span for tf, value in values.items()}
 
 
-def mds_displacement_magnitudes_from_baseline(carto: dict, baseline_tf: str) -> dict[str, float]:
+def mds_displacement_magnitudes_from_baseline(
+    carto: dict, baseline_tf: str
+) -> dict[str, float]:
     """Mean normalized Euclidean layout movement from the visual baseline."""
     tf_ids = [str(tf["id"]).zfill(2) for tf in carto["timeframes"]]
     totals = {tf: 0.0 for tf in tf_ids}
@@ -150,7 +158,9 @@ def mds_displacement_magnitudes_from_baseline(carto: dict, baseline_tf: str) -> 
     return {tf: (totals[tf] / counts[tf] if counts[tf] else 0.0) for tf in tf_ids}
 
 
-def mds_signed_radial_displacements_from_baseline(carto: dict, baseline_tf: str) -> dict[str, float]:
+def mds_signed_radial_displacements_from_baseline(
+    carto: dict, baseline_tf: str
+) -> dict[str, float]:
     """Mean layout movement projected onto each node's baseline radial vector.
 
     Negative values mean the layout contracts toward the baseline centre;
@@ -165,10 +175,12 @@ def mds_signed_radial_displacements_from_baseline(carto: dict, baseline_tf: str)
     if not baseline_nodes:
         return {tf: 0.0 for tf in tf_ids}
 
-    center = np.array([
-        sum(bx for _, bx, _ in baseline_nodes) / len(baseline_nodes),
-        sum(by for _, _, by in baseline_nodes) / len(baseline_nodes),
-    ])
+    center = np.array(
+        [
+            sum(bx for _, bx, _ in baseline_nodes) / len(baseline_nodes),
+            sum(by for _, _, by in baseline_nodes) / len(baseline_nodes),
+        ]
+    )
     totals = {tf: 0.0 for tf in tf_ids}
     counts = {tf: 0 for tf in tf_ids}
 
@@ -188,7 +200,9 @@ def mds_signed_radial_displacements_from_baseline(carto: dict, baseline_tf: str)
     return {tf: (totals[tf] / counts[tf] if counts[tf] else 0.0) for tf in tf_ids}
 
 
-def regional_congestion_scores(carto: dict, baseline_tf: str) -> dict[str, dict[str, float]]:
+def regional_congestion_scores(
+    carto: dict, baseline_tf: str
+) -> dict[str, dict[str, float]]:
     """Per-node local delay contrast from incident edge congestion."""
     tf_ids = [str(tf["id"]).zfill(2) for tf in carto["timeframes"]]
     node_ids = [str(n["id"]) for n in carto["nodes"]]
@@ -211,11 +225,14 @@ def regional_congestion_scores(carto: dict, baseline_tf: str) -> dict[str, dict[
 
     scores: dict[str, dict[str, float]] = {}
     for tf in tf_ids:
-        values = np.array([
-            totals[tf][node_id] / counts[tf][node_id]
-            if counts[tf][node_id] else 0.0
-            for node_id in node_ids
-        ])
+        values = np.array(
+            [
+                totals[tf][node_id] / counts[tf][node_id]
+                if counts[tf][node_id]
+                else 0.0
+                for node_id in node_ids
+            ]
+        )
         scale = float(np.percentile(np.abs(values), 95)) or 1.0
         scores[tf] = {
             node_id: max(-1.0, min(1.0, float(value / scale)))
@@ -274,7 +291,7 @@ def stabilize_layouts_from_baseline(
         base = baseline_points[rows]
         base_centered = base - center
         state_centered = state_points - state_points.mean(axis=0)
-        baseline_energy = float((base_centered ** 2).sum()) or 1.0
+        baseline_energy = float((base_centered**2).sum()) or 1.0
         raw_scale = float((base_centered * state_centered).sum()) / baseline_energy
         residual = state_centered - raw_scale * base_centered
         residual *= residual_gain
@@ -321,28 +338,51 @@ def attach_delay_states(carto: dict, city: str) -> dict:
         VISUAL_MDS_RESIDUAL_GAIN,
         VISUAL_MAX_RESIDUAL,
     )
-    displacement = mds_signed_radial_displacements_from_baseline(carto, VISUAL_BASELINE_TF)
-    displacement_magnitude = mds_displacement_magnitudes_from_baseline(carto, VISUAL_BASELINE_TF)
+    displacement = mds_signed_radial_displacements_from_baseline(
+        carto, VISUAL_BASELINE_TF
+    )
+    displacement_magnitude = mds_displacement_magnitudes_from_baseline(
+        carto, VISUAL_BASELINE_TF
+    )
     enriched = []
     for tf in carto["timeframes"]:
         tf_id = str(tf["id"]).zfill(2)
         state = state_by_id.get(str(tf["id"]).zfill(2), {})
         visual_meta = VISUAL_META.get(tf_id, {})
-        enriched.append({
-            **tf,
-            "timestamp": state.get("timestamp", tf.get("label", tf["id"])),
-            "raw_average_delay": state.get("raw_average_delay", 0.0),
-            "delay_bucket": visual_meta.get("delay_bucket", state.get("delay_bucket", "daytime")),
-            "visual_intensity": round(visual_delay_intensity.get(tf_id, 0.0), 4),
-            "bucket_id": visual_meta.get("bucket_id", state.get("bucket_id", state.get("delay_bucket", "daytime"))),
-            "display_label": visual_meta.get("display_label", state.get("display_label")),
-            "timestamp_range": visual_meta.get("timestamp_range", state.get("timestamp_range")),
-            "animation_order": visual_meta.get("animation_order", state.get("animation_order")),
-            "mds_baseline_timeframe_id": VISUAL_BASELINE_TF,
-            "delay_contrast_from_baseline": round(delay_contrast.get(tf_id, 0.0), 6),
-            "mds_mean_displacement_from_baseline": round(displacement.get(tf_id, 0.0), 6),
-            "mds_mean_displacement_magnitude_from_baseline": round(displacement_magnitude.get(tf_id, 0.0), 6),
-        })
+        enriched.append(
+            {
+                **tf,
+                "timestamp": state.get("timestamp", tf.get("label", tf["id"])),
+                "raw_average_delay": state.get("raw_average_delay", 0.0),
+                "delay_bucket": visual_meta.get(
+                    "delay_bucket", state.get("delay_bucket", "daytime")
+                ),
+                "visual_intensity": round(visual_delay_intensity.get(tf_id, 0.0), 4),
+                "bucket_id": visual_meta.get(
+                    "bucket_id",
+                    state.get("bucket_id", state.get("delay_bucket", "daytime")),
+                ),
+                "display_label": visual_meta.get(
+                    "display_label", state.get("display_label")
+                ),
+                "timestamp_range": visual_meta.get(
+                    "timestamp_range", state.get("timestamp_range")
+                ),
+                "animation_order": visual_meta.get(
+                    "animation_order", state.get("animation_order")
+                ),
+                "mds_baseline_timeframe_id": VISUAL_BASELINE_TF,
+                "delay_contrast_from_baseline": round(
+                    delay_contrast.get(tf_id, 0.0), 6
+                ),
+                "mds_mean_displacement_from_baseline": round(
+                    displacement.get(tf_id, 0.0), 6
+                ),
+                "mds_mean_displacement_magnitude_from_baseline": round(
+                    displacement_magnitude.get(tf_id, 0.0), 6
+                ),
+            }
+        )
     carto["timeframes"] = enriched
     timeframes_by_id = {str(tf["id"]).zfill(2): tf for tf in enriched}
     carto["temporal_buckets"] = [
@@ -465,14 +505,18 @@ def main() -> None:
         keep_render_edges = []
         dropped = []
         for i, (a, b) in enumerate(pairs):
-            edge_max = max(float(np.linalg.norm(layouts[tf][a] - layouts[tf][b])) for tf in tf_ids)
+            edge_max = max(
+                float(np.linalg.norm(layouts[tf][a] - layouts[tf][b])) for tf in tf_ids
+            )
             if edge_max <= max_dist:
                 keep_render_edges.append(i)
             else:
                 dropped.append((net["edges"][i]["id"], edge_max))
         if dropped:
-            print(f"dropping {len(dropped)} render outlier edges "
-                  f"(layout distance > {max_dist:.3f})")
+            print(
+                f"dropping {len(dropped)} render outlier edges "
+                f"(layout distance > {max_dist:.3f})"
+            )
             net = {**net, "edges": [net["edges"][i] for i in keep_render_edges]}
             for tf in tf_ids:
                 times[tf] = times[tf][keep_render_edges]
@@ -483,12 +527,15 @@ def main() -> None:
         if len(keep_nodes) < len(net["nodes"]):
             keep_ids = {net["nodes"][i]["id"] for i in keep_nodes}
             keep_edges = [
-                i for i, e in enumerate(net["edges"])
+                i
+                for i, e in enumerate(net["edges"])
                 if e["source"] in keep_ids and e["target"] in keep_ids
             ]
-            print(f"dropping {len(net['nodes']) - len(keep_nodes)} render nodes and "
-                  f"{len(net['edges']) - len(keep_edges)} render edges outside "
-                  "the largest component")
+            print(
+                f"dropping {len(net['nodes']) - len(keep_nodes)} render nodes and "
+                f"{len(net['edges']) - len(keep_edges)} render edges outside "
+                "the largest component"
+            )
             net = {
                 **net,
                 "nodes": [net["nodes"][i] for i in keep_nodes],
@@ -507,20 +554,42 @@ def main() -> None:
         anchor_ids=set(anchors.get("anchors", [])),
     )
     carto = attach_delay_states(carto, args.city)
+    rail_network_path = config.INTERIM / config.TRAIN_NETWORK
+    rail_delays_path = config.INTERIM / config.TRAIN_SEGMENT_DELAYS
+    if rail_network_path.exists() and rail_delays_path.exists():
+        carto = attach_rail_overlay(
+            carto,
+            read_json(rail_network_path),
+            read_json(rail_delays_path),
+            baseline_timeframe=VISUAL_BASELINE_TF,
+        )
+        summary = carto.get("network_summary", {})
+        print(
+            "attached rail overlay: "
+            f"{summary.get('rail_lines', 0)} lines, "
+            f"{summary.get('rail_nodes', 0)} stations, "
+            f"{summary.get('rail_edges', 0)} segments"
+        )
     warped_dropped = drop_warped_render_outlier_edges(
         carto,
         float(config.MAX_RENDER_EDGE_WARPED_LAYOUT_DIST),
     )
     if warped_dropped:
-        print(f"dropping {warped_dropped} post-warp render outlier edges "
-              f"(layout distance > {config.MAX_RENDER_EDGE_WARPED_LAYOUT_DIST:.3f})")
+        print(
+            f"dropping {warped_dropped} post-warp render outlier edges "
+            f"(layout distance > {config.MAX_RENDER_EDGE_WARPED_LAYOUT_DIST:.3f})"
+        )
 
     processed = write_json(config.PROCESSED / config.city_cartogram(args.city), carto)
-    frontend = write_json(config.FRONTEND_DATA / config.city_cartogram(args.city), carto)
+    frontend = write_json(
+        config.FRONTEND_DATA / config.city_cartogram(args.city), carto
+    )
     print(f"wrote {processed}")
-    print(f"wrote {frontend} "
-          f"({len(carto['nodes'])} nodes, {len(carto['edges'])} edges, "
-          f"{len(carto['timeframes'])} timeframes)")
+    print(
+        f"wrote {frontend} "
+        f"({len(carto['nodes'])} nodes, {len(carto['edges'])} edges, "
+        f"{len(carto['timeframes'])} timeframes)"
+    )
 
 
 if __name__ == "__main__":

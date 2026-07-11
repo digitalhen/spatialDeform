@@ -10,7 +10,11 @@ dependencies = [
     "scikit-learn>=1.5",
     "scipy>=1.13",
     "seaborn>=0.13.2",
+    "spatialdeform>=0.1.0a1",
 ]
+
+[tool.uv.sources]
+spatialdeform = { path = "../spatialdeform", editable = true }
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

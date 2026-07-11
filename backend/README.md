@@ -3,7 +3,12 @@
 Generates the static JSON the frontend renders. A bus network graph + hourly
 edge travel times are turned into per-timeframe node positions via a
 geographically-regularised, temporally-smoothed MDS, so visual distance ≈ travel
-time while the map stays recognisable.
+time while the map stays recognisable. The constrained SMACOF optimization is
+provided by the sibling `spatialdeform` library; the backend retains landmark
+sampling and linear-time placement so the 19k-node network remains tractable.
+An optional TfL rail overlay adds Tube, Overground, DLR, and Elizabeth line
+stations and segments with scheduled delay and current status-derived segment
+impact.
 
 ## Layout
 
@@ -32,6 +37,8 @@ backend/
 | 08 | `08_plot_station_delay_by_hour.py` | `data/processed/station-delay-by-hour.{csv,svg}` |
 | 09 | `09_plot_overall_delay_trend.py` | `data/processed/overall-delay-trend.{csv,png}` |
 | 10 | `10_generate_delay_state_dataset.py` | `data/processed/<city>-delay-states.json` |
+| 11 | `11_fetch_tfl_rail_network.py` | `data/interim/train-network.json`, `train-segment-delays.json` |
+| 12 | `12_validate_multimodal_e2e.py` | validates rail source → frontend JSON completeness |
 
 ## Run
 
@@ -40,6 +47,7 @@ cd backend
 uv sync
 uv run python scripts/run_pipeline.py --city london      # MVP, synthetic hourly times
 uv run python scripts/run_pipeline.py --city london --with-fetch   # include live TfL
+uv run python scripts/run_pipeline.py --city london --with-rail    # include live TfL rail
 ```
 
 Or run steps individually (`uv run python scripts/02_build_bus_network.py`, …).
@@ -61,6 +69,15 @@ uv run python scripts/07_export_frontend_json.py
 - Tunables live in `src/cartogram/config.py` (`LAM_GEO`, `LAM_SMOOTH`,
   `ANCHOR_BOOST`, `DIURNAL`, …) and as CLI flags on step 06.
 
+### Rail delay provenance
+
+Rail topology comes from TfL line route sequences and scheduled segment times
+come from TfL timetables. `scheduled_delay_seconds` is the difference between a
+time bucket's scheduled time and that segment's fastest scheduled time. Current
+segment status is mapped from TfL line-status text to mentioned station spans.
+Its `estimated_delay_seconds` is a severity-based estimate, not an observed
+running-time measurement; closures and suspensions instead set `available=false`.
+
 ## The MDS objective (step 06)
 
 \[
@@ -69,5 +86,6 @@ uv run python scripts/07_export_frontend_json.py
 +\lambda_{smooth}\sum_i\lVert X_i-X^{(h-1)}_i\rVert^2
 \]
 
-solved with regularised SMACOF. `lambda^geo_i` scales with each stop's
-importance; `anchor` stops are pinned hard. See `src/cartogram/mds.py`.
+solved with `spatialdeform.spatial_smacof`. `lambda^geo_i` scales with each
+stop's importance; `anchor` stops are pinned hard. See
+`src/cartogram/mds.py`.

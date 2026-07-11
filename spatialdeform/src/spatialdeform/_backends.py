@@ -5,8 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.linalg import cho_factor, cho_solve, orthogonal_procrustes
+from scipy.linalg import orthogonal_procrustes
 from scipy.spatial.distance import cdist
+
+from ._smacof import spatial_smacof
 
 
 @dataclass(frozen=True)
@@ -133,33 +135,17 @@ def regularized_smacof(
 ) -> tuple[np.ndarray, int]:
     """Minimize weighted stress plus a geographic anchoring penalty."""
     n = len(target)
-    v = np.diag(weights.sum(axis=1)) - weights
     mean_pair_weight = float(weights.sum() / max(n, 1))
     geo_coefficient = geo_weight * mean_pair_weight
-    ridge = max(float(np.max(np.diag(v))), 1.0) * 1e-12
-    system = v + np.eye(n) * (geo_coefficient + ridge)
-    factor = cho_factor(system, check_finite=False)
-    constant = geo_coefficient * geographic
-    x = geographic.astype(float, copy=True)
-    previous = raw_stress(x, target, weights)
-    diagonal = np.diag_indices(n)
-
-    for iteration in range(1, max_iter + 1):
-        distances = cdist(x, x)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            ratio = np.where(distances > 1e-12, weights * target / distances, 0.0)
-        b = -ratio
-        b[diagonal] = ratio.sum(axis=1)
-        updated = cho_solve(factor, b @ x + constant, check_finite=False)
-        if geo_coefficient == 0:
-            updated += geographic.mean(axis=0) - updated.mean(axis=0)
-        current = raw_stress(updated, target, weights)
-        relative_change = abs(previous - current) / max(previous, 1e-12)
-        x = updated
-        if relative_change <= tol:
-            return x, iteration
-        previous = current
-    return x, max_iter
+    return spatial_smacof(
+        target,
+        geographic,
+        pair_weights=weights,
+        coordinate_weights=geo_coefficient,
+        init=geographic,
+        max_iter=max_iter,
+        tol=tol,
+    )
 
 
 def isomap_embedding(

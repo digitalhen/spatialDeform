@@ -17,9 +17,10 @@ uvx ruff format --check .
 uv run --group docs mkdocs build --strict
 ```
 
-The test suite covers both embedding backends, CRS round trips, endpoint
-identity, MultiLineString deformation, scikit-learn cloning, fixed scenario
-scale, invalid costs, and disconnected graphs.
+The test suite covers both embedding backends, the reusable constrained SMACOF
+solver, CRS round trips, endpoint identity, MultiLineString deformation,
+scikit-learn cloning, fixed scenario scale, invalid costs, and disconnected
+graphs.
 
 ## Preview documentation
 
@@ -58,4 +59,3 @@ uv run --isolated --no-project \
 
 The documentation workflow publishes the site after documentation or package
 source changes land on `main`.
-

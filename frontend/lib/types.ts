@@ -3,6 +3,17 @@
  * are precomputed per timeframe so visual distance ~ travel time.
  */
 export type DelayBucket = "low" | "peak" | "daytime" | "easing";
+export type NetworkMode = "bus" | "tube" | "overground" | "dlr" | "elizabeth-line" | "rail";
+
+export interface SegmentStatusJSON {
+  severity: number;
+  description: string;
+  reason?: string | null;
+  available: boolean;
+  estimated_delay_seconds?: number | null;
+  affected_lines?: string[];
+  estimate?: boolean;
+}
 
 /** Snake_case values used by the temporal bucket Select control. */
 export type TemporalBucketValue = string;
@@ -57,6 +68,10 @@ export interface MDSLayoutJSON {
     lat: number;
     lon: number;
     anchor?: boolean;
+    type?: "bus_stop" | "rail_station";
+    mode?: NetworkMode;
+    modes?: NetworkMode[];
+    routes?: string[];
     /** timeframe id -> [x, y] normalized 0..1 (y already flipped). */
     layouts: Record<string, [number, number]>;
   }[];
@@ -65,11 +80,23 @@ export interface MDSLayoutJSON {
     source: string;
     target: string;
     routes?: string[];
+    mode?: NetworkMode;
+    modes?: NetworkMode[];
     /** Geographic polyline [[lon, lat], ...]. */
     geometry: [number, number][];
     /** timeframe id -> congestion 0..1. */
     congestion: Record<string, number>;
+    travel_times?: Record<string, number>;
+    scheduled_delay_seconds?: Record<string, number>;
+    current_status?: SegmentStatusJSON | null;
   }[];
+  network_summary?: {
+    bus_nodes: number;
+    rail_nodes: number;
+    bus_edges: number;
+    rail_edges: number;
+    rail_lines: number;
+  };
 }
 
 /** Render-ready layout: positions/congestion flattened into typed arrays. */
@@ -113,6 +140,15 @@ export interface MDSLayout {
   nodeIds: string[];
   /** Route numbers per edge, aligned with geom/congestion indices. */
   edgeRoutes: string[][];
+  /** Transport mode per edge. */
+  edgeModes: NetworkMode[];
+  /** Current TfL status-derived impact per edge. */
+  edgeCurrentStatus: (SegmentStatusJSON | null)[];
+  /** Per step, scheduled delay seconds per edge. */
+  edgeDelaySeconds: Float32Array[];
   /** Routes serving each stop (for hover tooltips). */
   nodeRoutes: string[][];
+  /** Primary transport mode per node. */
+  nodeModes: NetworkMode[];
+  networkSummary?: MDSLayoutJSON["network_summary"];
 }

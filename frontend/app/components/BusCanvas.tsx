@@ -52,9 +52,25 @@ export default function BusCanvas({ layout, onMoment, className }: Props) {
           style={{ left: inspect.clientX + 14, top: inspect.clientY + 14 }}
         >
           <div className="font-medium text-white/95">{inspect.name}</div>
+          <div className="mt-0.5 text-[9px] uppercase tracking-[0.16em] text-white/40">
+            {inspect.mode === "bus" ? "Bus" : inspect.mode.replace("-", " ")}
+          </div>
           {inspect.routes.length > 0 && (
             <div className="mt-1 text-[10px] leading-4 text-white/55">
               {inspect.kind === "stop" ? "Routes" : "Line"}: {inspect.routes.join(", ")}
+            </div>
+          )}
+          {inspect.kind === "route" && inspect.delaySeconds !== undefined && inspect.delaySeconds > 0 && (
+            <div className="mt-1 text-[10px] leading-4 text-amber-200/75">
+              Scheduled delay: {Math.round(inspect.delaySeconds)}s
+            </div>
+          )}
+          {inspect.status && inspect.status !== "Good Service" && (
+            <div className={inspect.available === false
+              ? "mt-1 text-[10px] leading-4 text-red-300/90"
+              : "mt-1 text-[10px] leading-4 text-orange-200/80"}
+            >
+              Live status: {inspect.status}
             </div>
           )}
         </div>

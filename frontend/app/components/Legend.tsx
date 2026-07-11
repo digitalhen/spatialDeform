@@ -12,7 +12,7 @@ export default function Legend() {
   }, []);
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2.5">
       <div
         className="h-2 w-44 rounded-full"
         style={{ background: gradient, boxShadow: "0 0 12px rgba(255,255,255,0.15)" }}
@@ -20,6 +20,10 @@ export default function Legend() {
       <div className="flex justify-between text-[10px] uppercase tracking-widest text-white/45">
         <span>Free flowing</span>
         <span>Gridlock</span>
+      </div>
+      <div className="flex items-center gap-2 text-[10px] uppercase tracking-widest text-white/55">
+        <span className="h-0.5 w-8 bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.9)]" />
+        <span>Underground</span>
       </div>
     </div>
   );

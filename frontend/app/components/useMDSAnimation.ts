@@ -4,6 +4,7 @@ import { useEffect, useRef, type MutableRefObject, type RefObject } from "react"
 import type { BucketBracket } from "@/lib/sampleBucketBracket";
 import { springSnap } from "@/lib/springSnap";
 import type { MDSLayout } from "@/lib/types";
+import type { NetworkMode } from "@/lib/types";
 import { applyView, clipRadiusPx, screenToClip, type Viewport } from "@/lib/viewport";
 import { makeProjector, type GeomInfo, type Projector } from "./networkGeometry";
 import type { CongestionRenderer } from "./networkGLRenderer";
@@ -14,6 +15,10 @@ export interface InspectHit {
   edgeIndex?: number;
   name: string;
   routes: string[];
+  mode: NetworkMode;
+  delaySeconds?: number;
+  status?: string;
+  available?: boolean;
   clientX: number;
   clientY: number;
 }
@@ -86,7 +91,11 @@ export function useMDSAnimation(
       congestion,
       nodeNames,
       edgeRoutes,
+      edgeModes,
+      edgeCurrentStatus,
+      edgeDelaySeconds,
       nodeRoutes,
+      nodeModes,
     } = layout;
     const E = geom.length;
 
@@ -341,8 +350,9 @@ export function useMDSAnimation(
           return {
             kind: "stop",
             nodeIndex: bestNode,
-            name: nodeNames[bestNode] ?? "Bus stop",
+            name: nodeNames[bestNode] ?? (nodeModes[bestNode] === "bus" ? "Bus stop" : "Rail station"),
             routes,
+            mode: nodeModes[bestNode] ?? "bus",
             clientX,
             clientY,
           };
@@ -382,11 +392,22 @@ export function useMDSAnimation(
 
         if (bestEdge >= 0) {
           const routes = edgeRoutes[bestEdge] ?? [];
+          const mode = edgeModes[bestEdge] ?? "bus";
+          const fromDelay = edgeDelaySeconds[currentBracket.i]?.[bestEdge] ?? 0;
+          const toDelay = edgeDelaySeconds[currentBracket.j]?.[bestEdge] ?? fromDelay;
+          const delaySeconds = fromDelay + (toDelay - fromDelay) * currentBracket.frac;
+          const currentStatus = edgeCurrentStatus[bestEdge];
           return {
             kind: "route",
             edgeIndex: bestEdge,
-            name: routes.length ? `Route ${routes.join(", ")}` : "Bus route",
+            name: routes.length
+              ? `${modeLabel(mode)} ${routes.join(", ")}`
+              : mode === "bus" ? "Bus route" : "Rail segment",
             routes,
+            mode,
+            delaySeconds,
+            status: currentStatus?.description,
+            available: currentStatus?.available,
             clientX,
             clientY,
           };
@@ -407,6 +428,15 @@ export function useMDSAnimation(
           return;
         }
         renderer = r;
+        for (let i = 0; i < E; i++) {
+          const value = edgeModes[i] === "tube" ? 1 : 0;
+          const start = edgeVertOffset[i];
+          const end = i + 1 < E ? edgeVertOffset[i + 1] : totalLineVerts;
+          for (let vertex = start; vertex < end; vertex++) {
+            r.isUnderground[vertex] = value;
+          }
+        }
+        r.uploadModes();
         fillGeometryPair(currentBracket.i, currentBracket.j);
         fillNodePositions(currentBracket.i, currentBracket.j, springSnap(currentBracket.frac));
         unsubscribe = subscribeBracket(frame);
@@ -426,4 +456,13 @@ export function useMDSAnimation(
       renderer = null;
     };
   }, [canvasRef, layout, subscribeBracket, viewportRef, rerenderRef, inspectRef]);
+}
+
+function modeLabel(mode: NetworkMode): string {
+  if (mode === "elizabeth-line") return "Elizabeth line";
+  if (mode === "dlr") return "DLR";
+  if (mode === "overground") return "Overground";
+  if (mode === "tube") return "Tube";
+  if (mode === "rail") return "Rail";
+  return "Route";
 }

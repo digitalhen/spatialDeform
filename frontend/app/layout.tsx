@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Breathing City",
   description:
-    "London bus network breathing with travel time, from morning to evening.",
+    "London bus and rail networks breathing with travel time and segment delay.",
 };
 
 export default function RootLayout({

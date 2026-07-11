@@ -211,14 +211,17 @@ in vec2 aPositionFloor;
 in vec2 aPositionCeil;
 in float aCFloor;
 in float aCCeil;
+in float aIsUnderground;
 uniform float uFrac;
 uniform float uScale;
 uniform vec2 uCenter;
 uniform float uViewScale;
 uniform vec2 uViewPan;
 out float vC;
+out float vIsUnderground;
 void main(void) {
   vC = mix(aCFloor, aCCeil, uFrac);
+  vIsUnderground = aIsUnderground;
   vec2 aPosition = mix(aPositionFloor, aPositionCeil, uFrac);
   vec2 p = uCenter + (aPosition - uCenter) * uScale;
   p = p * uViewScale + uViewPan;
@@ -228,12 +231,17 @@ void main(void) {
 
 const congFragment = `
 in float vC;
+in float vIsUnderground;
 out vec4 finalColor;
 ${RAMP_GLSL}
 void main(void) {
   float c = clamp(vC, 0.0, 1.0);
   float a = mix(0.45, 1.0, c);
   vec3 col = ramp(c);
+  if (vIsUnderground > 0.5) {
+    col = mix(vec3(0.08, 0.32, 0.95), vec3(0.20, 0.72, 1.0), c);
+    a = mix(0.82, 1.0, c);
+  }
   finalColor = vec4(col * a, a);
 }
 `;
@@ -305,6 +313,8 @@ export interface CongestionRenderer {
   cFloor: Float32Array;
   /** Per line-vertex congestion for the "to" step. */
   cCeil: Float32Array;
+  /** One for Underground line vertices, zero for other transport modes. */
+  isUnderground: Float32Array;
   /** Upload both bracketing bus-route position buffers. */
   uploadPositions(): void;
   /** Upload both bracketing street-reference position buffers. */
@@ -313,6 +323,8 @@ export interface CongestionRenderer {
   uploadNodes(): void;
   /** Upload congestion buffers after a step boundary changes. */
   uploadColors(): void;
+  /** Upload the static Underground mode mask. */
+  uploadModes(): void;
   /** Set the 0..1 interpolation between the two bracketing steps. */
   setFrac(frac: number): void;
   /** Set the whole-network breathing scale (1 = base size). */
@@ -370,6 +382,7 @@ export async function createCongestionRenderer(
   const linePosCeil = new Float32Array(n * 2);
   const cFloor = new Float32Array(n);
   const cCeil = new Float32Array(n);
+  const isUnderground = new Float32Array(n);
   const nodePos = new Float32Array(Math.max(1, nNodes) * 2);
 
   const usage = BufferUsage.VERTEX | BufferUsage.COPY_DST;
@@ -379,6 +392,7 @@ export async function createCongestionRenderer(
   const linePosCeilBuf = new Buffer({ data: linePosCeil, usage, shrinkToFit: false });
   const cFloorBuf = new Buffer({ data: cFloor, usage, shrinkToFit: false });
   const cCeilBuf = new Buffer({ data: cCeil, usage, shrinkToFit: false });
+  const isUndergroundBuf = new Buffer({ data: isUnderground, usage, shrinkToFit: false });
   const nodePosBuf = new Buffer({ data: nodePos, usage, shrinkToFit: false });
 
   const geometry = new Geometry({
@@ -387,6 +401,7 @@ export async function createCongestionRenderer(
       aPositionCeil: { buffer: linePosCeilBuf, format: "float32x2" },
       aCFloor: { buffer: cFloorBuf, format: "float32" },
       aCCeil: { buffer: cCeilBuf, format: "float32" },
+      aIsUnderground: { buffer: isUndergroundBuf, format: "float32" },
     },
     topology: "line-list",
   });
@@ -452,6 +467,7 @@ export async function createCongestionRenderer(
     nodePos,
     cFloor,
     cCeil,
+    isUnderground,
     uploadPositions() {
       linePosFloorBuf.update();
       linePosCeilBuf.update();
@@ -466,6 +482,9 @@ export async function createCongestionRenderer(
     uploadColors() {
       cFloorBuf.update();
       cCeilBuf.update();
+    },
+    uploadModes() {
+      isUndergroundBuf.update();
     },
     setFrac(frac: number) {
       uniforms.uniforms.uFrac = frac;

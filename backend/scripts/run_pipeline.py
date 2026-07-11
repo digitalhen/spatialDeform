@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the TfL bus cartogram pipeline end to end.
+"""Run the TfL multimodal cartogram pipeline end to end.
 
 Steps 02..07 build the bus graph, derive hourly run times from TfL timetables
 (step 03 calls the live API), sample landmarks, compute node->landmark matrices,
@@ -31,10 +31,22 @@ MVP_STEPS = [
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the cartogram pipeline.")
     parser.add_argument("--city", default="london")
-    parser.add_argument("--with-fetch", action="store_true", help="Also run 01 (live TfL fetch).")
+    parser.add_argument(
+        "--with-fetch", action="store_true", help="Also run 01 (live TfL fetch)."
+    )
+    parser.add_argument(
+        "--with-rail",
+        action="store_true",
+        help="Fetch rail topology, timetables, and current segment status before export.",
+    )
     args = parser.parse_args()
 
     steps = (["01_fetch_tfl_static_data.py"] if args.with_fetch else []) + MVP_STEPS
+    if args.with_rail:
+        steps.insert(
+            steps.index("07_export_frontend_json.py"), "11_fetch_tfl_rail_network.py"
+        )
+        steps.append("12_validate_multimodal_e2e.py")
     for step in steps:
         print(f"\n=== {step} ===", flush=True)
         cmd = [sys.executable, str(SCRIPTS / step)]
