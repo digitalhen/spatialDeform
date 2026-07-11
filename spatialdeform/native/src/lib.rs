@@ -4,11 +4,12 @@ use pyo3::prelude::*;
 use rayon::prelude::*;
 
 #[pyfunction]
+#[pyo3(signature = (coordinates, dissimilarities, pair_weights=None))]
 fn smacof_majorization<'py>(
     py: Python<'py>,
     coordinates: PyReadonlyArray2<'py, f64>,
     dissimilarities: PyReadonlyArray2<'py, f64>,
-    pair_weights: PyReadonlyArray2<'py, f64>,
+    pair_weights: Option<PyReadonlyArray2<'py, f64>>,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
     let x_shape = coordinates.shape();
     if x_shape.len() != 2 || x_shape[1] != 2 {
@@ -17,21 +18,30 @@ fn smacof_majorization<'py>(
         ));
     }
     let n = x_shape[0];
-    if dissimilarities.shape() != [n, n] || pair_weights.shape() != [n, n] {
+    if dissimilarities.shape() != [n, n]
+        || pair_weights
+            .as_ref()
+            .is_some_and(|weights| weights.shape() != [n, n])
+    {
         return Err(PyValueError::new_err(
             "dissimilarities and pair_weights must have shape (n_samples, n_samples)",
         ));
     }
     if !coordinates.is_c_contiguous()
         || !dissimilarities.is_c_contiguous()
-        || !pair_weights.is_c_contiguous()
+        || pair_weights
+            .as_ref()
+            .is_some_and(|weights| !weights.is_c_contiguous())
     {
         return Err(PyValueError::new_err("all inputs must be C-contiguous"));
     }
 
     let x = coordinates.as_slice()?;
     let delta = dissimilarities.as_slice()?;
-    let weights = pair_weights.as_slice()?;
+    let weights = pair_weights
+        .as_ref()
+        .map(PyReadonlyArray2::as_slice)
+        .transpose()?;
     let rows: Vec<[f64; 2]> = py.allow_threads(|| {
         (0..n)
             .into_par_iter()
@@ -48,7 +58,7 @@ fn smacof_majorization<'py>(
                     let dx1 = xi1 - x[j * 2 + 1];
                     let distance = (dx0 * dx0 + dx1 * dx1).sqrt();
                     let index = i * n + j;
-                    let weight = weights[index];
+                    let weight = weights.map_or(1.0, |values| values[index]);
                     let target = delta[index];
                     if distance > 1e-12 {
                         let ratio = weight * target / distance;
@@ -68,11 +78,12 @@ fn smacof_majorization<'py>(
 }
 
 #[pyfunction]
+#[pyo3(signature = (coordinates, dissimilarities, pair_weights=None))]
 fn weighted_stress(
     py: Python<'_>,
     coordinates: PyReadonlyArray2<'_, f64>,
     dissimilarities: PyReadonlyArray2<'_, f64>,
-    pair_weights: PyReadonlyArray2<'_, f64>,
+    pair_weights: Option<PyReadonlyArray2<'_, f64>>,
 ) -> PyResult<f64> {
     let x_shape = coordinates.shape();
     if x_shape.len() != 2 || x_shape[1] != 2 {
@@ -81,21 +92,30 @@ fn weighted_stress(
         ));
     }
     let n = x_shape[0];
-    if dissimilarities.shape() != [n, n] || pair_weights.shape() != [n, n] {
+    if dissimilarities.shape() != [n, n]
+        || pair_weights
+            .as_ref()
+            .is_some_and(|weights| weights.shape() != [n, n])
+    {
         return Err(PyValueError::new_err(
             "dissimilarities and pair_weights must have shape (n_samples, n_samples)",
         ));
     }
     if !coordinates.is_c_contiguous()
         || !dissimilarities.is_c_contiguous()
-        || !pair_weights.is_c_contiguous()
+        || pair_weights
+            .as_ref()
+            .is_some_and(|weights| !weights.is_c_contiguous())
     {
         return Err(PyValueError::new_err("all inputs must be C-contiguous"));
     }
 
     let x = coordinates.as_slice()?;
     let delta = dissimilarities.as_slice()?;
-    let weights = pair_weights.as_slice()?;
+    let weights = pair_weights
+        .as_ref()
+        .map(PyReadonlyArray2::as_slice)
+        .transpose()?;
     Ok(py.allow_threads(|| {
         (0..n)
             .into_par_iter()
@@ -107,7 +127,7 @@ fn weighted_stress(
                     let distance = (dx0 * dx0 + dx1 * dx1).sqrt();
                     let index = i * n + j;
                     let residual = distance - delta[index];
-                    stress += weights[index] * residual * residual;
+                    stress += weights.map_or(1.0, |values| values[index]) * residual * residual;
                 }
                 stress
             })

@@ -149,6 +149,10 @@ system stable. The optimizer starts at \(X^{(0)}=G\). When `geo_weight=0`, the
 updated configuration is recentered to the geographic centroid because an
 unanchored distance objective is translation-invariant.
 
+For uniform pair weights, \(V=nI-\mathbf{1}\mathbf{1}^{\mathsf T}\).
+SpatialDeform therefore applies the equivalent Sherman–Morrison rank-one solve
+instead of a dense Cholesky factorization. See [Performance](performance.md).
+
 Iterations stop when relative pair-stress change falls below `tol` or when
 `max_iter` is reached.
 

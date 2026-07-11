@@ -53,6 +53,7 @@ nav:
       - MDS backend: user-guide/mds.md
       - Isomap backend: user-guide/isomap.md
       - Multiple scenarios: user-guide/multiple-scenarios.md
+      - Performance: user-guide/performance.md
   - API reference: api.md
   - Examples: examples.md
   - Troubleshooting: troubleshooting.md

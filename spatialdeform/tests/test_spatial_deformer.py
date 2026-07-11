@@ -258,3 +258,48 @@ def test_rust_smacof_matches_python_backend():
 
     assert python_iterations == rust_iterations == 20
     assert np.allclose(rust_result, python_result, rtol=1e-11, atol=1e-11)
+
+
+def test_uniform_fast_path_matches_explicit_dense_weights():
+    rng = np.random.default_rng(8)
+    geographic = rng.normal(size=(12, 2))
+    target = np.linalg.norm(
+        geographic[:, np.newaxis, :] - geographic[np.newaxis, :, :], axis=2
+    )
+    options = {
+        "coordinate_weights": np.linspace(0.1, 0.4, len(geographic)),
+        "max_iter": 15,
+        "tol": None,
+        "backend": "python",
+    }
+
+    fast, _ = spatial_smacof(target, geographic, **options)
+    dense, _ = spatial_smacof(
+        target, geographic, pair_weights=np.ones_like(target), **options
+    )
+
+    assert np.allclose(fast, dense, rtol=1e-10, atol=1e-10)
+
+
+@pytest.mark.skipif(
+    not rust_available(), reason="optional Rust extension not installed"
+)
+def test_rust_uniform_fast_path_matches_python():
+    rng = np.random.default_rng(18)
+    geographic = rng.normal(size=(50, 2))
+    target = (
+        np.linalg.norm(
+            geographic[:, np.newaxis, :] - geographic[np.newaxis, :, :], axis=2
+        )
+        * 1.2
+    )
+    options = {
+        "coordinate_weights": 0.1,
+        "max_iter": 20,
+        "tol": None,
+    }
+
+    python_result, _ = spatial_smacof(target, geographic, backend="python", **options)
+    rust_result, _ = spatial_smacof(target, geographic, backend="rust", **options)
+
+    assert np.allclose(rust_result, python_result, rtol=1e-10, atol=1e-10)

@@ -41,7 +41,7 @@ def geo_coefficients(
 
 def smacof(
     delta: np.ndarray,
-    w: np.ndarray,
+    w: np.ndarray | None,
     geo: np.ndarray,
     x_prev: np.ndarray | None,
     geo_coef: np.ndarray,
@@ -75,8 +75,16 @@ def landmark_embed(
 ) -> np.ndarray:
     """Embed the L landmark stops exactly via dense regularised SMACOF."""
     L = d_ll.shape[0]
-    w = np.ones((L, L))
-    return smacof(s * d_ll, w, geo_l, x_prev_l, geo_coef_l, smooth_coef, x_init, iters)
+    return smacof(
+        s * d_ll,
+        None,
+        geo_l,
+        x_prev_l,
+        geo_coef_l,
+        smooth_coef,
+        x_init,
+        iters,
+    )
 
 
 def place_nodes(
