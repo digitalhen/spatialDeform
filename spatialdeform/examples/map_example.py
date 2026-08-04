@@ -13,6 +13,8 @@ from spatialdeform import SpatialDeformer
 
 def make_edges() -> gpd.GeoDataFrame:
     """Return a small projected network with two missing travel times."""
+
+    # Nodes coordindates
     nodes = {
         "A": (0, 0),
         "B": (900, 80),
@@ -31,20 +33,11 @@ def make_edges() -> gpd.GeoDataFrame:
         ("E", "F"),
         ("A", "E"),
     ]
+    # Creating a Geopandas dataframe with Linestring geometry
     return gpd.GeoDataFrame(
         {
             "source": [source for source, _ in pairs],
             "target": [target for _, target in pairs],
-            "road_class": [
-                "local",
-                "local",
-                "local",
-                "arterial",
-                "service",
-                "arterial",
-                "arterial",
-                "local",
-            ],
             "travel_time_s": [75.0, np.nan, 90.0, 210.0, np.nan, 110.0, 105.0, 95.0],
         },
         geometry=[
@@ -58,8 +51,7 @@ def main() -> None:
     edges = make_edges()
     model = SpatialDeformer(
         cost="travel_time_s",
-        missing_cost="median",
-        impute_by="road_class",
+        missing_cost="neighbor",
         geo_weight=0.08,
     )
     deformed = model.fit_transform(edges)

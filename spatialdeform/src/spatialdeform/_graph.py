@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Hashable
 from dataclasses import dataclass
-from typing import Hashable
 
 import geopandas as gpd
 import numpy as np
@@ -121,7 +121,10 @@ def extract_graph(
         pairs.append((a, b))
 
     coordinates = np.vstack(
-        [total / count for total, count in zip(coordinate_sums, coordinate_counts)]
+        [
+            total / count
+            for total, count in zip(coordinate_sums, coordinate_counts, strict=True)
+        ]
     )
     node_ids = np.empty(len(node_to_index), dtype=object)
     node_ids[:] = list(node_to_index)
@@ -156,7 +159,7 @@ def shortest_path_distances(
 ) -> np.ndarray:
     """Build a sparse cost graph and return symmetric all-pairs distances."""
     best: dict[tuple[int, int], float] = {}
-    for (a, b), cost in zip(edge_indices, costs):
+    for (a, b), cost in zip(edge_indices, costs, strict=True):
         key = (int(a), int(b))
         best[key] = min(best.get(key, np.inf), float(cost))
         if not directed:

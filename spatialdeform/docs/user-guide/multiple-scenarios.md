@@ -52,10 +52,9 @@ Linear interpolation between two fitted states is straightforward:
 
 ```python
 alpha = 0.25
-xy = (
-    (1 - alpha) * models["morning_s"].embedding_
-    + alpha * models["midday_s"].embedding_
-)
+xy = (1 - alpha) * models["morning_s"].embedding_ + alpha * models[
+    "midday_s"
+].embedding_
 ```
 
 For many scenarios, align state embeddings to a shared reference or use a

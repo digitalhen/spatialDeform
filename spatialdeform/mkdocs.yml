@@ -58,6 +58,7 @@ nav:
   - Examples: examples.md
   - Troubleshooting: troubleshooting.md
   - Development: development.md
+  - Contributing: https://github.com/jasoncpit/dynamic-street-network/blob/main/CONTRIBUTING.md
 
 plugins:
   - search

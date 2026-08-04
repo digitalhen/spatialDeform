@@ -23,8 +23,7 @@ from spatialdeform import SpatialDeformer
 
 model = SpatialDeformer(
     cost="travel_time_s",
-    missing_cost="median",
-    impute_by="road_class",
+    missing_cost="neighbor",
     geo_weight=0.08,
 )
 deformed = model.fit_transform(edges)
@@ -39,9 +38,8 @@ The complete data construction and plotting code is in
 ## Read the result
 
 The orange segments had no observed travel time. They remain visible and are
-used in fitting only after their values are resolved. Here the local-road
-segment receives the local-road median; the missing service-road group has no
-observations, so it receives the global median.
+used in fitting after receiving the mean travel cost of their observed
+first-order edges (edges sharing either endpoint).
 
 ```python
 for edge_index in model.imputed_edges_:

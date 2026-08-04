@@ -5,7 +5,6 @@ from shapely.geometry import LineString
 
 from spatialdeform import SpatialDeformer
 
-
 edges = gpd.GeoDataFrame(
     {
         "source": ["a", "b", "c", "d", "a"],

@@ -7,8 +7,7 @@ For a complete, runnable visualization, see the [map example](map-example.md).
 ```python
 model = SpatialDeformer(
     cost="travel_time_s",
-    missing_cost="median",
-    impute_by="road_class",
+    missing_cost="neighbor",
 )
 warped = model.fit_transform(edges)
 

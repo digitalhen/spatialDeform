@@ -26,15 +26,6 @@ After a PyPI release:
 uv add spatialdeform
 ```
 
-Install the optional Rust SMACOF kernel for large networks:
-
-```bash
-uv add "spatialdeform[rust]"
-```
-
-`spatial_smacof(..., backend="auto")` uses Rust when available and otherwise
-retains the NumPy/SciPy implementation.
-
 ## Quick start
 
 The input must have LineString or MultiLineString geometry and positive travel
@@ -69,8 +60,7 @@ Missing-cost handling is explicit and auditable:
 ```python
 model = SpatialDeformer(
     cost="travel_time_s",
-    missing_cost="median",
-    impute_by="road_class",
+    missing_cost="neighbor",
 ).fit(edges)
 
 print(model.imputed_edges_, model.costs_)
@@ -123,7 +113,7 @@ UTM CRS for optimization and transformed back afterward. Set
 ## Build and publish with uv
 
 `uv` is the build/publish tool; PyPI is the package registry. This project uses
-the native `uv_build` PEP 517 backend.
+the `uv_build` PEP 517 backend.
 
 ```bash
 uv sync --dev
@@ -136,6 +126,18 @@ Before the first release, create a `spatialdeform` project (or pending trusted
 publisher) on PyPI and configure the repository's `pypi` environment. The
 included GitHub workflow publishes tags named `spatialdeform-v*` through PyPI
 Trusted Publishing, without a long-lived API token.
+
+## Notebook tour
+
+[`notebooks/test_spatialdeform.ipynb`](notebooks/test_spatialdeform.ipynb) is an
+annotated, end-to-end tour covering synthetic data, OpenStreetMap networks,
+temporal scenarios, NYC taxi-derived costs, diagnostics, and export. Downloaded
+datasets and generated outputs are intentionally excluded from Git.
+
+## Contributing
+
+See the repository [contribution guide](../CONTRIBUTING.md) for setup, quality
+checks, notebook expectations, and pull-request guidance.
 
 ## Current scope
 

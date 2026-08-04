@@ -1,6 +1,4 @@
-"""Scikit-learn-compatible estimator for deforming cost-weighted networks."""
-
-from __future__ import annotations
+"""Estimator for deforming cost-weighted networks."""
 
 from collections.abc import Callable
 from typing import Any
@@ -27,16 +25,13 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         graph shortest-path distances and aligns the result to the map.
     cost : str, default="travel_cost"
         Edge column used as travel cost when ``y`` is not passed to ``fit``.
-    missing_cost : {"error", "drop", "length", "median"} or callable, default="error"
+    missing_cost : {"error", "drop", "length", "neighbor"} or callable, default="error"
         Policy for NaN or infinite edge costs. A callable receives ``(X,
         costs)`` and must return one resolved value per input edge.
     fallback_speed : float, default=8.0
         Working-CRS distance units per cost unit used by
         ``missing_cost="length"``. For a metric CRS and costs in seconds this
         is metres per second.
-    impute_by : str or None, default=None
-        Optional column used for groupwise median imputation. Groups without a
-        finite value fall back to the global median.
     source, target : str or None
         Edge endpoint identifier columns. When absent, rounded geometry
         endpoints define node identity.
@@ -44,7 +39,8 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         Conversion from cost units to working-CRS units. Reuse a fitted
         ``scale_`` across scenarios to retain contraction/expansion magnitude.
     geo_weight : float, default=0.1
-        Strength of preservation of the original node coordinates.
+        Strength of geographic preservation. Higher values keep the deformed
+        nodes closer to their original coordinates.
     spatial_weight : {"uniform", "gaussian", "inverse"}, default="uniform"
         Pair weighting in the MDS stress objective.
     spatial_bandwidth : float or None, default=None
@@ -101,7 +97,6 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         cost: str = "travel_cost",
         missing_cost: str | Callable[[gpd.GeoDataFrame, np.ndarray], Any] = "error",
         fallback_speed: float = 8.0,
-        impute_by: str | None = None,
         source: str | None = "source",
         target: str | None = "target",
         scale: str | float = "auto",
@@ -122,7 +117,6 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         self.cost = cost
         self.missing_cost = missing_cost
         self.fallback_speed = fallback_speed
-        self.impute_by = impute_by
         self.source = source
         self.target = target
         self.scale = scale
@@ -270,7 +264,7 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
                 labels = list(X.index[missing])
                 raise ValueError(
                     f"Missing travel costs at edge indices {labels!r}; set "
-                    "missing_cost to 'drop', 'length', 'median', or a callable"
+                    "missing_cost to 'drop', 'length', 'neighbor', or a callable"
                 )
             elif self.missing_cost == "drop":
                 dropped = missing.copy()
@@ -278,33 +272,35 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
                 lengths = working.geometry.length.to_numpy(dtype=float)
                 costs[missing] = lengths[missing] / float(self.fallback_speed)
                 imputed = missing.copy()
-            elif self.missing_cost == "median":
+            elif self.missing_cost == "neighbor":
                 finite = np.isfinite(costs)
                 if not np.any(finite):
                     raise ValueError(
-                        "missing_cost='median' requires at least one finite travel cost"
+                        "missing_cost='neighbor' requires at least one finite "
+                        "travel cost"
                     )
-                global_median = float(np.median(costs[finite]))
-                if self.impute_by is None:
-                    costs[missing] = global_median
-                else:
-                    if self.impute_by not in X.columns:
+                topology = extract_graph(
+                    working,
+                    source=self.source,
+                    target=self.target,
+                    node_precision=self.node_precision,
+                ).edge_indices
+                for position in np.flatnonzero(missing):
+                    endpoints = topology[position]
+                    adjacent = finite & np.any(
+                        topology[:, :, None] == endpoints[None, None, :], axis=(1, 2)
+                    )
+                    if not np.any(adjacent):
                         raise ValueError(
-                            f"Imputation group column {self.impute_by!r} is missing"
+                            "No observed first-order edge is available to impute "
+                            f"edge index {X.index[position]!r}"
                         )
-                    groups = X[self.impute_by].to_numpy()
-                    for position in np.flatnonzero(missing):
-                        group_mask = (groups == groups[position]) & finite
-                        costs[position] = (
-                            float(np.median(costs[group_mask]))
-                            if np.any(group_mask)
-                            else global_median
-                        )
+                    costs[position] = float(np.mean(costs[adjacent]))
                 imputed = missing.copy()
             else:
                 raise ValueError(
                     "missing_cost must be one of {'error', 'drop', 'length', "
-                    "'median'} or a callable"
+                    "'neighbor'} or a callable"
                 )
 
         edge_mask = ~dropped
@@ -336,11 +332,11 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
             "error",
             "drop",
             "length",
-            "median",
+            "neighbor",
         }:
             raise ValueError(
                 "missing_cost must be one of {'error', 'drop', 'length', "
-                "'median'} or a callable"
+                "'neighbor'} or a callable"
             )
         if not np.isfinite(self.fallback_speed) or self.fallback_speed <= 0:
             raise ValueError("fallback_speed must be a positive finite value")

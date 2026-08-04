@@ -3,7 +3,6 @@ from shapely.geometry import LineString
 
 from spatialdeform import SpatialDeformer
 
-
 edges = gpd.GeoDataFrame(
     {"travel_cost": [1.0, 1.0, 1.5]},
     geometry=[

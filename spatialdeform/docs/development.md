@@ -8,27 +8,30 @@ cd dynamic-street-network/spatialdeform
 uv sync --dev --group docs
 ```
 
-To build and test the optional PyO3 extension, install Rust and add
-`--extra rust`:
-
-```bash
-uv sync --dev --group docs --extra rust
-uv run python benchmarks/benchmark_smacof.py
-```
-
 ## Run checks
 
 ```bash
 uv run pytest
-uvx ruff check .
-uvx ruff format --check .
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest --cov=spatialdeform --cov-report=term-missing
 uv run --group docs mkdocs build --strict
 ```
 
-The test suite covers both embedding backends, the reusable constrained SMACOF
-solver, CRS round trips, endpoint identity, MultiLineString deformation,
-scikit-learn cloning, fixed scenario scale, invalid costs, and disconnected
-graphs.
+Tests are separated by subsystem and cover both embedding backends, the
+reusable constrained SMACOF solver, CRS round trips, endpoint identity,
+MultiLineString deformation, scikit-learn cloning, fixed scenario scale,
+invalid costs, and disconnected graphs. The configured coverage floor is 90%.
+
+## Run the notebook
+
+```bash
+uv run jupyter lab notebooks/test_spatialdeform.ipynb
+```
+
+Restart the kernel and run all cells before committing notebook changes. The
+NYC Taxi section is optional because it requires the Kaggle dataset documented
+in `notebooks/data/README.md`.
 
 ## Preview documentation
 

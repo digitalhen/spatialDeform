@@ -10,19 +10,14 @@ The primary public API is the scikit-learn-compatible estimator.
 
 ## Low-level constrained SMACOF
 
-Large pipelines that already compute their own dissimilarity matrices can use
-the same optimization core directly. This is how the repository's landmark
-street-network pipeline shares SpatialDeform without constructing an
-infeasible all-pairs matrix for every one of its 19,000+ nodes.
+Pipelines that already compute their own dissimilarity matrices can use the
+same optimization core directly. This is also the entry point for temporal
+coordinate constraints that link consecutive cartogram states.
 
 ::: spatialdeform.spatial_smacof
     options:
       show_root_full_path: false
       show_signature_annotations: true
-
-::: spatialdeform.rust_available
-    options:
-      show_root_full_path: false
 
 ## Fitted-state conventions
 

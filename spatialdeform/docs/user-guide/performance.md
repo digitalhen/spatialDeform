@@ -1,65 +1,37 @@
 # Performance and scaling
 
-SpatialDeform keeps a pure NumPy/SciPy solver and offers an optional parallel
-Rust kernel through `spatialdeform[rust]`. `backend="auto"` selects Rust when
-installed.
-
-## Measured performance
-
-These measurements used an Apple M1 Max with 10 cores and 32 GB RAM, eight
-SMACOF iterations, single-threaded BLAS, and eight Rayon threads. Values are
-medians of repeated runs; other machines will differ.
-
-For Gaussian spatial weights:
-
-| Landmarks | Python | Rust | Speedup |
-| ---: | ---: | ---: | ---: |
-| 100 | 0.0010 s | 0.0010 s | 1.02× |
-| 200 | 0.0026 s | 0.0017 s | 1.53× |
-| 500 | 0.0156 s | 0.0048 s | 3.23× |
-| 1,000 | 0.0626 s | 0.0167 s | 3.75× |
-| 2,000 | 0.2689 s | 0.0839 s | 3.20× |
-
-The street-network pipeline uses uniform pair weights. SpatialDeform recognizes
-that case, avoids allocating the weight matrix, and replaces the dense Cholesky
-factorization with an exact diagonal-minus-rank-one solve:
-
-| Landmarks | Python | Rust | Speedup |
-| ---: | ---: | ---: | ---: |
-| 1,000 | 0.0447 s | 0.0043 s | 10.50× |
-| 2,000 | 0.1824 s | 0.0149 s | 12.27× |
-| 3,000 | 0.4082 s | 0.0332 s | 12.31× |
-| 5,000 | 1.1394 s | 0.1015 s | 11.23× |
-
-At 5,000 landmarks, peak resident memory in the benchmark fell from about
-1.66 GiB to 1.28 GiB. The maximum Python/Rust coordinate difference across the
-size sweep stayed below `1e-10`.
-
-## Thread scaling
-
-At 1,000 Gaussian-weighted landmarks, Rust improved from 0.0309 s with one
-Rayon thread to 0.0170 s with eight threads. Gains flattened after four to
-eight threads because array preparation and the linear solve are not part of
-the parallel pair kernel. Set `RAYON_NUM_THREADS` before Python starts when a
-deployment needs an explicit limit.
+SpatialDeform uses NumPy and SciPy for shortest paths, pairwise distances, and
+the constrained SMACOF iterations. Runtime is driven primarily by the number
+of graph nodes, not by the number of vertices used to draw each street.
 
 ## Complexity boundary
 
-- The dissimilarity matrix remains dense and requires \(O(n^2)\) storage.
-- Rust parallelizes the \(O(n^2)\) majorization and stress calculations.
-- Uniform weights use an \(O(n)\) rank-one linear solve per iteration.
-- Non-uniform weights still require one dense \(O(n^3)\) Cholesky
-  factorization, followed by \(O(n^2)\) work per iteration.
+- The all-pairs dissimilarity matrix requires \(O(n^2)\) memory.
+- Pairwise stress and majorization require \(O(n^2)\) work per iteration.
+- Uniform pair weights use a diagonal-minus-rank-one solve that is linear per
+  iteration after pairwise work.
+- Non-uniform weights require one dense \(O(n^3)\) Cholesky factorization,
+  followed by \(O(n^2)\) work per iteration.
 
-For a 19,000-node street network, continue using landmark MDS rather than a
-full all-pairs embedding. Rust allows a larger landmark set and faster scenario
-iteration; it does not make a 19,000 × 19,000 dense matrix free.
+A full embedding of a very large street graph is therefore rarely appropriate.
+Use a representative connected subnetwork or a stable landmark set, then apply
+the learned displacement field to the detailed line geometry.
 
-## Reproduce the benchmark
+## Practical tuning
 
-```bash
-uv sync --extra rust
-RAYON_NUM_THREADS=8 \
-  uv run python benchmarks/benchmark_smacof.py \
-  --nodes 1000 --iterations 8 --repeats 7 --weights uniform
-```
+1. Start with `spatial_weight="uniform"` and a few hundred to roughly one
+   thousand graph nodes.
+2. Use `max_iter` between 100 and 300, then inspect `n_iter_` to see whether the
+   solver reached the limit.
+3. Increase `geo_weight` if the map becomes unreadable; decrease it if travel
+   cost differences are visually suppressed.
+4. Reuse `scale_` across temporal scenarios so uniform slowdown remains visible.
+5. Track `normalized_stress_` and mean node displacement together. Neither
+   diagnostic is sufficient on its own.
+
+## Measure your workload
+
+Performance depends on node count, pair weighting, BLAS implementation, and the
+number of solver iterations. Benchmark the same topology and hyperparameters
+that you expect to use in production, and record peak memory as well as runtime.
+Generated benchmark data and outputs should remain outside version control.

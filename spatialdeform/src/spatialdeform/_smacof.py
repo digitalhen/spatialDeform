@@ -8,20 +8,6 @@ import numpy as np
 from scipy.linalg import cho_factor, cho_solve
 from scipy.spatial.distance import cdist
 
-try:
-    from _spatialdeform_rust import (
-        smacof_majorization as _rust_majorization,
-        weighted_stress as _rust_stress,
-    )
-except ImportError:  # pragma: no cover - exercised in pure-Python wheel jobs
-    _rust_majorization = None
-    _rust_stress = None
-
-
-def rust_available() -> bool:
-    """Return whether the optional Rust SMACOF kernel is installed."""
-    return _rust_majorization is not None
-
 
 def spatial_smacof(
     dissimilarities: Any,
@@ -34,7 +20,6 @@ def spatial_smacof(
     init: Any | None = None,
     max_iter: int = 300,
     tol: float | None = 1e-6,
-    backend: str = "auto",
 ) -> tuple[np.ndarray, int]:
     """Minimize weighted metric stress with coordinate constraints.
 
@@ -44,10 +29,8 @@ def spatial_smacof(
     ``+ sum(i) a_i ||x_i-g_i||^2``
     ``+ beta sum(i) ||x_i-p_i||^2``.
 
-    ``backend="auto"`` uses the optional Rust kernel when installed and falls
-    back to NumPy/SciPy otherwise. Pass ``"rust"`` to require acceleration or
-    ``"python"`` for reproducible benchmarking. ``tol=None`` disables early
-    stopping, which is useful for callers that need a fixed iteration count.
+    ``tol=None`` disables early stopping, which is useful for callers that need
+    a fixed iteration count.
     """
     delta = np.asarray(dissimilarities, dtype=float)
     geographic = np.asarray(reference_coordinates, dtype=float)
@@ -79,14 +62,6 @@ def spatial_smacof(
         raise ValueError("max_iter must be a positive integer")
     if tol is not None and (not np.isfinite(tol) or tol < 0):
         raise ValueError("tol must be non-negative, finite, or None")
-    if backend not in {"auto", "rust", "python"}:
-        raise ValueError("backend must be one of {'auto', 'rust', 'python'}")
-    if backend == "rust" and _rust_majorization is None:
-        raise RuntimeError(
-            "Rust acceleration is not installed; install spatialdeform[rust]"
-        )
-    use_rust = backend != "python" and _rust_majorization is not None
-
     previous = None
     if previous_coordinates is not None:
         previous = np.asarray(previous_coordinates, dtype=float)
@@ -113,10 +88,10 @@ def spatial_smacof(
     if previous is not None and temporal > 0:
         constant = constant + temporal * previous
 
-    previous_stress = _stress(x, delta, weights, use_rust)
+    previous_stress = _stress(x, delta, weights)
     unanchored = not np.any(diagonal > 0)
     for iteration in range(1, max_iter + 1):
-        majorized = _majorization(x, delta, weights, use_rust)
+        majorized = _majorization(x, delta, weights)
         right_hand_side = majorized + constant
         if uniform_weights and unanchored:
             updated = right_hand_side / max(n, 1)
@@ -130,7 +105,7 @@ def spatial_smacof(
             updated = cho_solve(factor, right_hand_side, check_finite=False)
         if unanchored:
             updated += geographic.mean(axis=0) - updated.mean(axis=0)
-        current_stress = _stress(updated, delta, weights, use_rust)
+        current_stress = _stress(updated, delta, weights)
         relative_change = abs(previous_stress - current_stress) / max(
             previous_stress, 1e-12
         )
@@ -145,15 +120,7 @@ def _majorization(
     coordinates: np.ndarray,
     target: np.ndarray,
     weights: np.ndarray | None,
-    use_rust: bool,
 ) -> np.ndarray:
-    if use_rust:
-        result = _rust_majorization(
-            np.ascontiguousarray(coordinates),
-            np.ascontiguousarray(target),
-            None if weights is None else np.ascontiguousarray(weights),
-        )
-        return np.asarray(result)
     distances = cdist(coordinates, coordinates)
     with np.errstate(divide="ignore", invalid="ignore"):
         numerator = target if weights is None else weights * target
@@ -167,16 +134,7 @@ def _stress(
     coordinates: np.ndarray,
     target: np.ndarray,
     weights: np.ndarray | None,
-    use_rust: bool,
 ) -> float:
-    if use_rust:
-        return float(
-            _rust_stress(
-                np.ascontiguousarray(coordinates),
-                np.ascontiguousarray(target),
-                None if weights is None else np.ascontiguousarray(weights),
-            )
-        )
     distances = cdist(coordinates, coordinates)
     return _raw_stress_from_distances(distances, target, weights)
 
