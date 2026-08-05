@@ -1,0 +1,43 @@
+name: Test spatialdeform
+
+on:
+  pull_request:
+    paths:
+      - "spatialdeform/**"
+      - ".github/workflows/test-spatialdeform.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "spatialdeform/**"
+      - ".github/workflows/test-spatialdeform.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: spatialdeform
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+        with:
+          version: "0.11.28"
+          python-version: ${{ matrix.python-version }}
+      - name: Install project
+        run: uv sync --locked --dev
+      - name: Lint and check formatting
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Run tests with coverage
+        run: uv run pytest --cov=spatialdeform --cov-report=term-missing
+      - name: Check distribution build
+        if: matrix.python-version == '3.13'
+        run: uv build --no-sources

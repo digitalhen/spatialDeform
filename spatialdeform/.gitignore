@@ -1,0 +1,14 @@
+.coverage
+.pytest_cache/
+.ruff_cache/
+.venv/
+__pycache__/
+dist/
+site/
+*.py[cod]
+notebooks/_output/
+notebooks/cache/
+notebooks/.ipynb_checkpoints/
+*.executed.ipynb
+notebooks/data/**
+!notebooks/data/README.md
