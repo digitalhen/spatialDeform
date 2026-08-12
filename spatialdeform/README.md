@@ -88,7 +88,7 @@ deformed_nodes = model.get_nodes()
 
 For each time \(t\), the sparse objective is
 
-\[
+$$
 \begin{aligned}
 \mathcal{L}_t(Z_t) ={}&
 \underbrace{\sum_{(i,j)\in\Omega_t} w_{ij,t}
@@ -106,7 +106,7 @@ For each time \(t\), the sparse objective is
 \underbrace{\sum_i\lVert z_{i,t}-x_i\rVert_2^2}_{
 \text{geographic anchoring}}.
 \end{aligned}
-\]
+$$
 
 Here \(x_i\) is the geographic node coordinate, \(E\) is the road-edge set,
 and \(d^G_{ij}\) is a road edge's geographic length. Unobserved pairs remain
