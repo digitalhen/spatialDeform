@@ -33,9 +33,9 @@ plot = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/jasoncpit/spatialdeform"
-Repository = "https://github.com/jasoncpit/spatialdeform"
-Issues = "https://github.com/jasoncpit/spatialdeform/issues"
+Homepage = "https://github.com/jasoncpit/spatialDeform"
+Repository = "https://github.com/jasoncpit/spatialDeform"
+Issues = "https://github.com/jasoncpit/spatialDeform/issues"
 
 [dependency-groups]
 dev = [

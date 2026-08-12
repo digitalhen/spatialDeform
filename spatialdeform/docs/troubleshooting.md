@@ -89,4 +89,4 @@ Include:
 - a minimal, non-sensitive reproducer if possible.
 
 Open an issue in the
-[GitHub repository](https://github.com/jasoncpit/spatialdeform/issues).
+[GitHub repository](https://github.com/jasoncpit/spatialDeform/issues).

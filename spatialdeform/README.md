@@ -1,7 +1,7 @@
 # spatialdeform
 
 [Documentation](https://spatialdeform-docs.vercel.app/) ·
-[Source](https://github.com/jasoncpit/spatialdeform/tree/main/spatialdeform)
+[Source](https://github.com/jasoncpit/spatialDeform/tree/main/spatialdeform)
 
 `spatialdeform` turns a cost-weighted line network into a travel-time
 cartogram. It accepts a GeoPandas edge table, computes graph shortest-path

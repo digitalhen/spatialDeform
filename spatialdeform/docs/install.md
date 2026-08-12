@@ -15,7 +15,7 @@ commands below become the recommended route.
     With [`uv`](https://docs.astral.sh/uv/):
 
     ```bash
-    uv add "spatialdeform @ git+https://github.com/jasoncpit/spatialdeform.git#subdirectory=spatialdeform"
+    uv add "spatialdeform @ git+https://github.com/jasoncpit/spatialDeform.git#subdirectory=spatialdeform"
     ```
 
     With `pip`:
@@ -23,7 +23,7 @@ commands below become the recommended route.
     ```bash
     python -m venv .venv
     source .venv/bin/activate          # macOS/Linux
-    python -m pip install "spatialdeform @ git+https://github.com/jasoncpit/spatialdeform.git#subdirectory=spatialdeform"
+    python -m pip install "spatialdeform @ git+https://github.com/jasoncpit/spatialDeform.git#subdirectory=spatialdeform"
     ```
 
 === "PyPI release (after publication)"
@@ -45,7 +45,7 @@ commands below become the recommended route.
 === "Editable development install"
 
     ```bash
-    git clone https://github.com/jasoncpit/spatialdeform.git
+    git clone https://github.com/jasoncpit/spatialDeform.git
     cd spatialdeform/spatialdeform
     uv sync --dev --group docs
     ```

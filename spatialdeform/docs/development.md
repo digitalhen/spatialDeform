@@ -3,7 +3,7 @@
 ## Set up the checkout
 
 ```bash
-git clone https://github.com/jasoncpit/spatialdeform.git
+git clone https://github.com/jasoncpit/spatialDeform.git
 cd spatialdeform/spatialdeform
 uv sync --dev --group docs
 ```
