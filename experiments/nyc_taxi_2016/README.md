@@ -20,7 +20,7 @@ graph.
 Each trip enters one of 168 independent states:
 
 $$
-t = \operatorname{weekday}(pickup) \times 24 + \operatorname{hour}(pickup).
+t = \mathrm{weekday}(pickup) \times 24 + \mathrm{hour}(pickup).
 $$
 
 For each directed node pair, repeated trip durations are aggregated by their
@@ -56,7 +56,7 @@ $$
 c_{ij,t}=\frac{n_{ij,t}}{n_{ij,t}+3},
 \qquad
 D_{ij,t}=d^G_{ij}
-\left[1+c_{ij,t}\left(\operatorname{clip}(r_{ij,t})-1\right)\right].
+\left[1+c_{ij,t}\left(\mathrm{clip}(r_{ij,t})-1\right)\right].
 $$
 
 The same $c_{ij,t}$ is the observation confidence. Missing node pairs stay
@@ -130,7 +130,7 @@ For the undeformed context map, let $m_v$ be the median of the sparse hourly OD
 pair medians incident to node $v$:
 
 $$
-m_v = \operatorname{median}\left\{
+m_v = \mathrm{median}\left\{
 T^{\mathrm{obs}}_{ij,t}/60 : v\in\{i,j\}
 \right\}.
 $$

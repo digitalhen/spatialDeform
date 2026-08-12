@@ -1,6 +1,6 @@
 # Installing SpatialDeform
 
-SpatialDeform requires Python 3.10 or newer. A virtual environment is strongly
+SpatialDeform requires Python 3.11 or newer. A virtual environment is strongly
 recommended so GeoPandas, NumPy, SciPy, and scikit-learn do not conflict with
 system packages.
 
@@ -15,7 +15,7 @@ commands below become the recommended route.
     With [`uv`](https://docs.astral.sh/uv/):
 
     ```bash
-    uv add "spatialdeform @ git+https://github.com/jasoncpit/dynamic-street-network.git#subdirectory=spatialdeform"
+    uv add "spatialdeform @ git+https://github.com/jasoncpit/spatialdeform.git#subdirectory=spatialdeform"
     ```
 
     With `pip`:
@@ -23,7 +23,7 @@ commands below become the recommended route.
     ```bash
     python -m venv .venv
     source .venv/bin/activate          # macOS/Linux
-    python -m pip install "spatialdeform @ git+https://github.com/jasoncpit/dynamic-street-network.git#subdirectory=spatialdeform"
+    python -m pip install "spatialdeform @ git+https://github.com/jasoncpit/spatialdeform.git#subdirectory=spatialdeform"
     ```
 
 === "PyPI release (after publication)"
@@ -45,8 +45,8 @@ commands below become the recommended route.
 === "Editable development install"
 
     ```bash
-    git clone https://github.com/jasoncpit/dynamic-street-network.git
-    cd dynamic-street-network/spatialdeform
+    git clone https://github.com/jasoncpit/spatialdeform.git
+    cd spatialdeform/spatialdeform
     uv sync --dev --group docs
     ```
 
@@ -111,7 +111,7 @@ PY
 
 | Dependency | Minimum | Purpose |
 | --- | ---: | --- |
-| Python | 3.10 | runtime |
+| Python | 3.11 | runtime |
 | GeoPandas | 0.14 | geographic tabular input and CRS transformation |
 | Shapely | 2.0 | LineString and MultiLineString geometry |
 | NumPy | 1.24 | numerical arrays and linear algebra |
@@ -146,6 +146,6 @@ uv run --isolated --no-project \
 
 ## Version compatibility
 
-SpatialDeform supports Python 3.10–3.13 in continuous integration. Python 3.14
+SpatialDeform supports Python 3.11–3.13 in continuous integration. Python 3.14
 will be added after the full geospatial dependency stack publishes compatible
 wheels.

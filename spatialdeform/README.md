@@ -1,7 +1,7 @@
 # spatialdeform
 
 [Documentation](https://spatialdeform-docs.vercel.app/) ·
-[Source](https://github.com/jasoncpit/dynamic-street-network/tree/main/spatialdeform)
+[Source](https://github.com/jasoncpit/spatialdeform/tree/main/spatialdeform)
 
 `spatialdeform` turns a cost-weighted line network into a travel-time
 cartogram. It accepts a GeoPandas edge table, computes graph shortest-path
@@ -18,12 +18,6 @@ During development:
 ```bash
 cd spatialdeform
 uv sync --dev
-```
-
-After a PyPI release:
-
-```bash
-uv add spatialdeform
 ```
 
 ## Quick start
@@ -92,11 +86,33 @@ model = SpatialDeformer(geo_weight=0.01, max_iter=300).fit_sparse(
 deformed_nodes = model.get_nodes()
 ```
 
-The sparse objective combines four terms: observed pair stress, preservation
-of baseline graph-edge lengths, a graph-Laplacian penalty on neighbouring
-displacement vectors, and geographic anchoring. Unobserved pairs remain absent;
-the API never constructs a dense all-pairs matrix. Observation completion or
-shrinkage belongs in the domain adapter, not in the generic estimator.
+For each time \(t\), the sparse objective is
+
+\[
+\begin{aligned}
+\mathcal{L}_t(Z_t) ={}&
+\underbrace{\sum_{(i,j)\in\Omega_t} w_{ij,t}
+\left(\lVert z_{i,t}-z_{j,t}\rVert_2-D_{ij,t}\right)^2}_{
+\text{travel-time fit}} \\
+&+ \lambda_E
+\underbrace{\sum_{(i,j)\in E}
+\left(\lVert z_{i,t}-z_{j,t}\rVert_2-d^G_{ij}\right)^2}_{
+\text{road-edge preservation}} \\
+&+ \lambda_S
+\underbrace{\sum_{(i,j)\in E}
+\left\|(z_{i,t}-x_i)-(z_{j,t}-x_j)\right\|_2^2}_{
+\text{neighbouring-displacement smoothness}} \\
+&+ \lambda_G
+\underbrace{\sum_i\lVert z_{i,t}-x_i\rVert_2^2}_{
+\text{geographic anchoring}}.
+\end{aligned}
+\]
+
+Here \(x_i\) is the geographic node coordinate, \(E\) is the road-edge set,
+and \(d^G_{ij}\) is a road edge's geographic length. Unobserved pairs remain
+absent from \(\Omega_t\); the API never constructs a dense all-pairs matrix.
+Observation completion or shrinkage belongs in the domain adapter, not in the
+generic estimator.
 
 ### Multiple time periods
 
@@ -119,8 +135,9 @@ evening = SpatialDeformer(
 
 ### Backends
 
-- `backend="mds"` uses regularized SMACOF. Its objective combines travel-cost
-  stress with preservation of original geographic node positions. Pair stress
+- `backend="mds"` uses regularized SMACOF. Its sparse per-time objective
+  combines travel-time fit, road-edge preservation,
+  neighbouring-displacement smoothness, and geographic anchoring. Pair weights
   can be uniform, Gaussian spatially weighted, or inverse-distance weighted.
 - `backend="isomap"` uses the Isomap/classical-scaling embedding stage on the
   shortest-path distances already supplied by the edge network, aligns the
@@ -135,23 +152,6 @@ travel-cost matrix is a dissimilarity matrix rather than a feature matrix.
 Geographic input (for example EPSG:4326) is automatically projected to a local
 UTM CRS for optimization and transformed back afterward. Set
 `auto_project=False` to require callers to supply projected data.
-
-## Build and publish with uv
-
-`uv` is the build/publish tool; PyPI is the package registry. This project uses
-the `uv_build` PEP 517 backend.
-
-```bash
-uv sync --dev
-uv run pytest
-uv build --no-sources
-uv publish
-```
-
-Before the first release, create a `spatialdeform` project (or pending trusted
-publisher) on PyPI and configure the repository's `pypi` environment. The
-included GitHub workflow publishes tags named `spatialdeform-v*` through PyPI
-Trusted Publishing, without a long-lived API token.
 
 ## Notebook tour
 

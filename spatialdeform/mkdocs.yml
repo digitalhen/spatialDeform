@@ -1,8 +1,8 @@
 site_name: SpatialDeform
 site_description: Spatially weighted network deformation for GeoPandas
 site_url: https://spatialdeform-docs.vercel.app/
-repo_url: https://github.com/jasoncpit/dynamic-street-network
-repo_name: jasoncpit/dynamic-street-network
+repo_url: https://github.com/jasoncpit/spatialdeform
+repo_name: jasoncpit/spatialdeform
 edit_uri: edit/main/spatialdeform/docs/
 copyright: Copyright &copy; 2026 Jason Pit
 
@@ -58,7 +58,7 @@ nav:
   - Examples: examples.md
   - Troubleshooting: troubleshooting.md
   - Development: development.md
-  - Contributing: https://github.com/jasoncpit/dynamic-street-network/blob/main/CONTRIBUTING.md
+  - Contributing: https://github.com/jasoncpit/spatialdeform/blob/main/CONTRIBUTING.md
 
 plugins:
   - search
@@ -104,4 +104,4 @@ extra_javascript:
 extra:
   social:
     - icon: fontawesome/brands/github
-      link: https://github.com/jasoncpit/dynamic-street-network
+      link: https://github.com/jasoncpit/spatialdeform

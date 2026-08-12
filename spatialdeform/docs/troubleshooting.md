@@ -89,5 +89,4 @@ Include:
 - a minimal, non-sensitive reproducer if possible.
 
 Open an issue in the
-[GitHub repository](https://github.com/jasoncpit/dynamic-street-network/issues).
-
+[GitHub repository](https://github.com/jasoncpit/spatialdeform/issues).

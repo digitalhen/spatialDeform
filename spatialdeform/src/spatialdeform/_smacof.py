@@ -23,13 +23,11 @@ def spatial_smacof(
     max_iter: int = 300,
     tol: float | None = 1e-6,
 ) -> tuple[np.ndarray, int]:
-    """Minimize weighted metric stress with coordinate constraints.
+    """Minimize dense all-pairs metric stress with coordinate constraints.
 
-    The optimized objective is
-
-    ``sum(i<j) w_ij (||x_i-x_j||-delta_ij)^2``
-    ``+ sum(i) a_i ||x_i-g_i||^2``
-    ``+ beta sum(i) ||x_i-p_i||^2``.
+    This low-level helper is an all-pairs building block. For the per-time
+    sparse objective with road-edge preservation and neighbouring-displacement
+    smoothness, use :meth:`SpatialDeformer.fit_sparse` instead.
 
     ``tol=None`` disables early stopping, which is useful for callers that need
     a fixed iteration count.

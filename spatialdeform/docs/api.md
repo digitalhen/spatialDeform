@@ -10,9 +10,10 @@ The primary public API is the scikit-learn-compatible estimator.
 
 ## Low-level constrained SMACOF
 
-Pipelines that already compute their own dissimilarity matrices can use the
-same optimization core directly. This is also the entry point for temporal
-coordinate constraints that link consecutive cartogram states.
+Pipelines that already compute a dense dissimilarity matrix can use the same
+optimization core directly. For the per-time sparse MDS objective, including
+road-edge preservation and neighbouring-displacement smoothness, use
+`SpatialDeformer.fit_sparse`.
 
 ::: spatialdeform.spatial_smacof
     options:

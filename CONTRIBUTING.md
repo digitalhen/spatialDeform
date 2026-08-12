@@ -9,8 +9,8 @@ API proposals.
 Fork and clone the repository, then install the package and development tools:
 
 ```bash
-git clone https://github.com/<your-user>/dynamic-street-network.git
-cd dynamic-street-network/spatialdeform
+git clone https://github.com/<your-user>/spatialdeform.git
+cd spatialdeform/spatialdeform
 uv sync --dev --group docs
 ```
 

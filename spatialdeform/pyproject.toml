@@ -5,7 +5,7 @@ description = "Scikit-learn-style spatial deformation of GeoPandas networks from
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [
     { name = "Jason Pit" },
 ]
@@ -14,7 +14,6 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -34,9 +33,9 @@ plot = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/jasoncpit/dynamic-street-network"
-Repository = "https://github.com/jasoncpit/dynamic-street-network"
-Issues = "https://github.com/jasoncpit/dynamic-street-network/issues"
+Homepage = "https://github.com/jasoncpit/spatialdeform"
+Repository = "https://github.com/jasoncpit/spatialdeform"
+Issues = "https://github.com/jasoncpit/spatialdeform/issues"
 
 [dependency-groups]
 dev = [

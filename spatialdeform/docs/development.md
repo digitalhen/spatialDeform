@@ -3,8 +3,8 @@
 ## Set up the checkout
 
 ```bash
-git clone https://github.com/jasoncpit/dynamic-street-network.git
-cd dynamic-street-network/spatialdeform
+git clone https://github.com/jasoncpit/spatialdeform.git
+cd spatialdeform/spatialdeform
 uv sync --dev --group docs
 ```
 

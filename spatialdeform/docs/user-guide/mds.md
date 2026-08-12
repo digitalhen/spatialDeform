@@ -1,91 +1,104 @@
 # Spatially constrained MDS
 
-The default backend uses weighted metric multidimensional scaling (MDS) with a
-geographic coordinate constraint. It preserves the central idea of classical
-MDS—representing a dissimilarity matrix as Euclidean distances—but optimizes
-raw metric stress so pair weights and fixed reference coordinates can enter
-the objective directly.
+The MDS backend uses weighted metric multidimensional scaling (MDS) with
+geographic regularisation. Rather than the double-centering/eigendecomposition
+used by classical MDS, it minimizes metric stress with regularised SMACOF.
+This lets observed travel-time pairs, road edges, and reference coordinates
+enter the same per-time objective.
 
 !!! note "Classical versus metric MDS"
 
-    “Classical MDS” normally means the Torgerson–Gower double-centering and
-    eigendecomposition solution, which minimizes *strain*. SpatialDeform's
-    `backend="mds"` instead minimizes weighted *stress* with regularized
-    SMACOF. This is the constrained extension described below. The
-    `backend="isomap"` implementation uses classical scaling after computing
-    graph shortest-path distances.
+    “Classical MDS” normally refers to the Torgerson–Gower solution, which
+    minimizes *strain*. SpatialDeform's `backend="mds"` minimizes weighted
+    *stress*. The `backend="isomap"` implementation uses classical scaling
+    after computing graph shortest-path distances.
 
 ## Objective
 
-Let:
+For time \(t\), let:
 
-- \(G_i\in\mathbb{R}^2\) be the original projected coordinate of node \(i\);
-- \(X_i\in\mathbb{R}^2\) be its deformed coordinate;
-- \(T_{ij}\) be the shortest-path travel cost between nodes \(i\) and \(j\);
-- \(s>0\) convert cost units into map units;
-- \(\delta_{ij}=sT_{ij}\) be the target map distance;
-- \(g_{ij}=\lVert G_i-G_j\rVert_2\) be original geographic distance; and
-- \(w_{ij}=f(g_{ij})\) be a non-negative spatial pair weight.
+- \(x_i\in\mathbb{R}^2\) be the geographic coordinate of node \(i\);
+- \(z_{i,t}\in\mathbb{R}^2\) be its deformed coordinate;
+- \(\Omega_t\) be the observed travel-time pairs at time \(t\);
+- \(D_{ij,t}\) and \(w_{ij,t}\) be an observed pair's target distance and
+  weight;
+- \(E\) be the road-edge set; and
+- \(d^G_{ij}=\lVert x_i-x_j\rVert_2\) be the geographic length of road edge
+  \((i,j)\).
 
-For \(n\) nodes, the implementation minimizes:
+The per-time objective is:
 
 \[
 \boxed{
-\mathcal{L}(X)=
-\underbrace{\sum_{i<j}w_{ij}
-\left(\lVert X_i-X_j\rVert_2-\delta_{ij}\right)^2}_{
-\text{weighted travel-cost stress}}
-+
-\underbrace{\alpha\sum_{i=1}^{n}\lVert X_i-G_i\rVert_2^2}_{
-\text{geographic coordinate constraint}}
+\begin{aligned}
+\mathcal{L}_t(Z_t) ={}&
+\underbrace{\sum_{(i,j)\in\Omega_t} w_{ij,t}
+\left(\lVert z_{i,t}-z_{j,t}\rVert_2-D_{ij,t}\right)^2}_{
+\text{travel-time fit}} \\[4pt]
+&+ \lambda_E
+\underbrace{\sum_{(i,j)\in E}
+\left(\lVert z_{i,t}-z_{j,t}\rVert_2-d^G_{ij}\right)^2}_{
+\text{road-edge preservation}} \\[4pt]
+&+ \lambda_S
+\underbrace{\sum_{(i,j)\in E}
+\left\|(z_{i,t}-x_i)-(z_{j,t}-x_j)\right\|_2^2}_{
+\text{neighbouring-displacement smoothness}} \\[4pt]
+&+ \lambda_G
+\underbrace{\sum_i\lVert z_{i,t}-x_i\rVert_2^2}_{
+\text{geographic anchoring}}.
+\end{aligned}
 }
 \]
 
-The first term asks Euclidean distance on the deformed map to represent network
-travel cost. The second penalizes displacement from observed coordinates,
-preserving recognizability and fixing translation, rotation, and orientation.
+Unobserved pairs are absent from \(\Omega_t\): the objective does not impute
+them or construct a dense all-pairs matrix. Road edges are deliberately
+separate from those observations. They retain local network structure even
+when an edge has no direct travel-time observation.
 
-The effective coordinate-constraint coefficient is normalized to the weight
-matrix:
+The four labels identify distinct roles:
 
-\[
-\alpha=\lambda_{geo}\,\bar w,
-\qquad
-\bar w=\frac{1}{n}\sum_{i=1}^{n}\sum_{j=1}^{n}w_{ij},
-\]
+- **Travel-time fit** makes the deformation represent observed travel times.
+- **Road-edge preservation** keeps each baseline road edge close to its
+  geographic length.
+- **Neighbouring-displacement smoothness** keeps the displacement vectors of
+  adjacent road nodes similar, rather than directly constraining their final
+  locations.
+- **Geographic anchoring** keeps the result recognizable and fixes otherwise
+  ambiguous translation, rotation, and orientation.
 
-where \(\lambda_{geo}\) is the public `geo_weight` parameter. This normalization
-keeps its practical scale more stable when switching between uniform, Gaussian,
-and inverse pair weights.
+`fit_sparse` exposes these controls as `edge_weight` for \(\lambda_E\),
+`displacement_smooth_weight` for \(\lambda_S\), and `geo_weight` for
+\(\lambda_G\). The optional `weight` column in `observations` supplies
+\(w_{ij,t}\). The all-pairs `fit` interface obtains \(\Omega_t\) from the
+finite graph shortest-path distances; `fit_sparse` is the appropriate
+interface when observations are explicitly sparse.
 
 ## Spatial pair weights
 
-The weights depend only on original coordinates, not on the changing deformed
-coordinates:
+For the all-pairs `fit` interface, pair weights depend on geographic distance
+\(d^G_{ij}\), not on changing deformed coordinates:
 
 \[
 w_{ij}=
 \begin{cases}
 1,
 & \text{uniform},\\[3pt]
-\exp\!\left[-\frac{1}{2}\left(\frac{g_{ij}}{b}\right)^2\right],
+\exp\!\left[-\frac{1}{2}\left(\frac{d^G_{ij}}{b}\right)^2\right],
 & \text{Gaussian},\\[6pt]
-\left(1+\frac{g_{ij}}{b}\right)^{-1},
-& \text{inverse},
+\left(1+\frac{d^G_{ij}}{b}\right)^{-1},
+& \text{inverse}.
 \end{cases}
-\qquad w_{ii}=0.
 \]
 
-Here \(b\) is `spatial_bandwidth` in working-CRS units. If it is omitted, the
-median positive \(g_{ij}\) is used. Gaussian weighting concentrates the loss on
-nearby node pairs; inverse weighting gives distant pairs a longer-tailed
-influence.
+Here \(b\) is `spatial_bandwidth` in working-CRS units. If omitted, the median
+positive geographic pair distance is used. Gaussian weighting concentrates the
+travel-time fit on nearby node pairs; inverse weighting has a longer tail.
 
 | Value | Weight | Cartographic effect |
 | --- | --- | --- |
 | `uniform` | \(1\) | every pair contributes equally |
-| `gaussian` | \(\exp[-\tfrac12(g_{ij}/b)^2]\) | strongest local emphasis |
-| `inverse` | \((1+g_{ij}/b)^{-1}\) | local emphasis with a longer tail |
+| `gaussian` | \(\exp[-\tfrac12(d^G_{ij}/b)^2]\) | strongest local emphasis |
+| `inverse` | \((1+d^G_{ij}/b)^{-1}\) | local emphasis with a longer tail |
 
 ```python
 local_model = SpatialDeformer(
@@ -98,111 +111,32 @@ local_model = SpatialDeformer(
 
 ## Cost-to-map scale
 
-With `scale="auto"`, \(s\) is resolved before optimization by an unweighted
-least-squares fit from travel costs to original geographic distances:
+With `scale="auto"`, the all-pairs interface resolves a cost-to-map scale
+before optimization by an unweighted least-squares fit from travel costs to
+geographic distances. Reuse a fixed `scale_` to retain global contraction and
+expansion across time periods; see [Multiple scenarios](multiple-scenarios.md).
 
-\[
-s^*=\underset{s}{\operatorname{argmin}}
-\sum_{i<j}(g_{ij}-sT_{ij})^2
-=
-\frac{\sum_{i<j}g_{ij}T_{ij}}
-{\sum_{i<j}T_{ij}^2}.
-\]
+## Optimisation
 
-This removes arbitrary units such as seconds versus minutes. It is deliberately
-separate from spatial pair weighting. Reuse a fixed `scale_` to retain global
-contraction and expansion across scenarios; see
-[Multiple scenarios](multiple-scenarios.md).
+SMACOF handles the travel-time fit and road-edge preservation terms as weighted
+metric-distance constraints. The neighbouring-displacement smoothness term is
+a graph-Laplacian penalty on \(Z_t-X\), while geographic anchoring is a
+quadratic coordinate penalty. The solver starts at the geographic coordinates.
 
-## SMACOF update
-
-Define the weighted graph Laplacian
-
-\[
-V=\operatorname{diag}(W\mathbf{1})-W
-\]
-
-and, for the current configuration \(X^{(k)}\), define the SMACOF majorization
-matrix \(B(X^{(k)})\) by
-
-\[
-b_{ij}=
-\begin{cases}
--w_{ij}\dfrac{\delta_{ij}}
-{\lVert X_i^{(k)}-X_j^{(k)}\rVert_2}, & i\ne j
-\text{ and the denominator is non-zero},\\[8pt]
-0, & i\ne j\text{ and the denominator is zero},\\[3pt]
--\sum_{\ell\ne i}b_{i\ell}, & i=j.
-\end{cases}
-\]
-
-Each iteration solves
-
-\[
-X^{(k+1)}=
-\left(V+(\alpha+\varepsilon)I\right)^{-1}
-\left[B(X^{(k)})X^{(k)}+\alpha G\right],
-\]
-
-where \(\varepsilon\) is a tiny numerical ridge used only to make the linear
-system stable. The optimizer starts at \(X^{(0)}=G\). When `geo_weight=0`, the
-updated configuration is recentered to the geographic centroid because an
-unanchored distance objective is translation-invariant.
-
-For uniform pair weights, \(V=nI-\mathbf{1}\mathbf{1}^{\mathsf T}\).
-SpatialDeform therefore applies the equivalent Sherman–Morrison rank-one solve
-instead of a dense Cholesky factorization. See [Performance](performance.md).
-
-Iterations stop when relative pair-stress change falls below `tol` or when
-`max_iter` is reached.
-
-## Geographic regularization
-
-`geo_weight` controls the balance:
-
-```python
-flexible = SpatialDeformer(geo_weight=0.01)
-balanced = SpatialDeformer(geo_weight=0.1)
-conservative = SpatialDeformer(geo_weight=1.0)
-```
-
-- Smaller values prioritize travel-cost fidelity and allow greater distortion.
-- Larger values preserve geography but leave more residual stress.
-- `0` removes the geographic penalty; the implementation still centers the
-  solution, but rotation and orientation are less meaningful cartographically.
-
-Tune this parameter according to the intended interpretation, not only the
-smallest stress.
+Iterations stop when relative metric-stress change falls below `tol` or when
+`max_iter` is reached. A tiny numerical ridge makes the linear system stable.
+When geographic anchoring is zero, a distance-only objective is
+translation-invariant, so the implementation recentres the configuration.
 
 ## Reading stress
 
-`stress_` reports only the data-fit term from the boxed objective:
-
-\[
-\operatorname{stress}(X)=
-\sum_{i<j}w_{ij}
-\left(\lVert X_i-X_j\rVert_2-\delta_{ij}\right)^2.
-\]
-
-The geographic penalty is not included in this reported diagnostic.
-`normalized_stress_` is
-
-\[
-\operatorname{normalized\_stress}(X)=
-\frac{\operatorname{stress}(X)}
-{\sum_{i<j}w_{ij}\delta_{ij}^2},
-\]
-
-which is more useful when comparing hyperparameters on the same network.
+`stress_` reports the metric-distance part of the objective: travel-time fit
+plus road-edge preservation. It excludes neighbouring-displacement smoothness
+and geographic anchoring. `normalized_stress_` divides that value by the
+weighted squared target distances, making comparisons on the same network more
+useful.
 
 The estimator’s `score()` returns negative normalized stress so that higher is
-better, following scikit-learn model-selection convention.
-
-```python
-for weight in (0.01, 0.1, 1.0):
-    model = SpatialDeformer(geo_weight=weight).fit(edges)
-    print(weight, model.normalized_stress_, model.score())
-```
-
-Stress alone does not measure the coordinate penalty, geographic readability,
-line crossing, or topological ambiguity. Always inspect the result.
+better, following scikit-learn model-selection convention. Stress alone does
+not measure geographic readability, line crossing, or topological ambiguity;
+always inspect the result.

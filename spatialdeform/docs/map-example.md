@@ -33,7 +33,7 @@ status[np.isin(edges.index, model.imputed_edges_)] = "imputed"
 ```
 
 The complete data construction and plotting code is in
-[`examples/map_example.py`](https://github.com/jasoncpit/dynamic-street-network/blob/main/spatialdeform/examples/map_example.py).
+[`examples/map_example.py`](https://github.com/jasoncpit/spatialdeform/blob/main/spatialdeform/examples/map_example.py).
 
 ## Read the result
 
