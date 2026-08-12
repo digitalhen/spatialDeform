@@ -12,6 +12,7 @@ from sklearn.utils.validation import check_is_fitted
 from ._backends import embed_graph_distances
 from ._geometry import deform_geometry, make_displacement_transform
 from ._graph import extract_graph, prepare_working_edges, shortest_path_distances
+from ._smacof import sparse_spatial_smacof
 
 
 class SpatialDeformer(TransformerMixin, BaseEstimator):
@@ -226,6 +227,153 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         """Return negative normalized stress (higher is better)."""
         check_is_fitted(self, "embedding_")
         return -float(self.normalized_stress_)
+
+    def fit_sparse(
+        self,
+        nodes: gpd.GeoDataFrame,
+        edges: gpd.GeoDataFrame,
+        observations: Any,
+        *,
+        node_id: str = "node_id",
+        observation_source: str = "source",
+        observation_target: str = "target",
+        observation_value: str = "value",
+        observation_weight: str = "weight",
+        edge_length: str = "length",
+        edge_weight: float = 1.0,
+        displacement_smooth_weight: float = 0.0,
+    ):
+        """Fit all nodes from sparse pairwise constraints and graph regularisation.
+
+        ``observations`` is a pandas-like table with generic pairwise values;
+        absent rows are missing measurements, not values to be imputed.  Road
+        edges are added as baseline-distance constraints so every connected
+        network node remains part of the fitted geometry. A positive
+        ``displacement_smooth_weight`` additionally penalizes differences in
+        neighbouring node displacement vectors.
+        """
+        self._validate_hyperparameters()
+        if node_id not in nodes or nodes.geometry.isna().any():
+            raise ValueError("nodes must contain non-empty node_id and geometry")
+        working_nodes = nodes.copy()
+        working_crs = working_nodes.crs
+        if working_crs is not None and working_crs.is_geographic:
+            if not self.auto_project:
+                raise ValueError("A geographic node CRS requires auto_project=True")
+            working_crs = working_nodes.estimate_utm_crs()
+            if working_crs is None:
+                raise ValueError("Could not estimate a metric CRS for nodes")
+            working_nodes = working_nodes.to_crs(working_crs)
+        ids = nodes[node_id].to_numpy()
+        if len(set(ids)) != len(ids):
+            raise ValueError("node_id values must be unique")
+        lookup = {value: index for index, value in enumerate(ids)}
+        coordinates = np.column_stack(
+            [working_nodes.geometry.x, working_nodes.geometry.y]
+        )
+        required_edges = {self.source or "source", self.target or "target", edge_length}
+        if not required_edges.issubset(edges.columns):
+            raise ValueError(
+                "edges must contain source, target, and baseline length columns"
+            )
+        required_observations = {
+            observation_source,
+            observation_target,
+            observation_value,
+        }
+        if not required_observations.issubset(observations.columns):
+            raise ValueError(
+                "observations must contain source, target, and value columns"
+            )
+
+        def indexed(frame, source, target):
+            try:
+                return np.asarray(
+                    [
+                        (lookup[a], lookup[b])
+                        for a, b in zip(frame[source], frame[target], strict=True)
+                    ],
+                    dtype=int,
+                )
+            except KeyError as exc:
+                raise ValueError("pairs reference a node absent from nodes") from exc
+
+        edge_pairs = indexed(edges, self.source or "source", self.target or "target")
+        smooth_edge_pairs = np.sort(edge_pairs, axis=1)
+        smooth_edge_pairs = np.unique(
+            smooth_edge_pairs[smooth_edge_pairs[:, 0] != smooth_edge_pairs[:, 1]],
+            axis=0,
+        )
+        edge_values = np.asarray(edges[edge_length], dtype=float)
+        observation_pairs = indexed(
+            observations, observation_source, observation_target
+        )
+        observation_values = np.asarray(observations[observation_value], dtype=float)
+        observation_weights = (
+            np.asarray(observations[observation_weight], dtype=float)
+            if observation_weight in observations
+            else np.ones(len(observations))
+        )
+        if not np.isfinite(edge_weight) or edge_weight <= 0:
+            raise ValueError("edge_weight must be finite and positive")
+        if (
+            not np.isfinite(displacement_smooth_weight)
+            or displacement_smooth_weight < 0
+        ):
+            raise ValueError(
+                "displacement_smooth_weight must be finite and non-negative"
+            )
+        pairs = np.vstack([edge_pairs, observation_pairs])
+        values = np.concatenate([edge_values, observation_values])
+        weights = np.concatenate(
+            [np.full(len(edges), edge_weight), observation_weights]
+        )
+        valid = (
+            np.isfinite(values)
+            & (values > 0)
+            & np.isfinite(weights)
+            & (weights > 0)
+            & (pairs[:, 0] != pairs[:, 1])
+        )
+        if not valid.any():
+            raise ValueError("No valid sparse constraints remain")
+        embedding, n_iter, stress = sparse_spatial_smacof(
+            len(ids),
+            pairs[valid],
+            values[valid],
+            coordinates,
+            weights=weights[valid],
+            coordinate_weight=float(self.geo_weight),
+            smooth_pairs=smooth_edge_pairs,
+            smooth_weight=float(displacement_smooth_weight),
+            max_iter=self.max_iter,
+            tol=self.tol,
+        )
+        self.node_ids_ = ids
+        self.geographic_coordinates_ = coordinates
+        self.embedding_ = embedding
+        self.displacement_ = embedding - coordinates
+        self.stress_ = stress
+        self.normalized_stress_ = stress / max(
+            float(np.sum(weights[valid] * values[valid] ** 2)), 1e-12
+        )
+        self.n_iter_ = n_iter
+        self.working_crs_ = working_crs
+        self.input_crs_ = nodes.crs
+        self.sparse_pairs_ = pairs[valid]
+        self.sparse_values_ = values[valid]
+        self.sparse_weights_ = weights[valid]
+        self.n_observations_ = len(observation_pairs)
+        self.n_edges_used_ = len(edge_pairs)
+        self.edge_weight_ = float(edge_weight)
+        self.displacement_smooth_weight_ = float(displacement_smooth_weight)
+        self._displacement_transform = make_displacement_transform(
+            coordinates,
+            embedding,
+            n_neighbors=self.n_neighbors,
+            power=self.displacement_power,
+        )
+        return self
 
     def _prepare_costs(
         self,

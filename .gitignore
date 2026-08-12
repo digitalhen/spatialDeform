@@ -11,3 +11,7 @@ __pycache__/
 build/
 dist/
 site/
+/cache/
+experiments/nyc_taxi_2016/data/
+experiments/nyc_taxi_2016/output/
+spatialdeform/cache/
