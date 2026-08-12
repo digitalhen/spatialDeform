@@ -6,6 +6,8 @@ from typing import Any
 
 import numpy as np
 from scipy.linalg import cho_factor, cho_solve
+from scipy.sparse import coo_matrix
+from scipy.sparse.linalg import splu
 from scipy.spatial.distance import cdist
 
 
@@ -147,3 +149,129 @@ def _raw_stress_from_distances(
     residual = distances - target
     weighted = residual**2 if weights is None else weights * residual**2
     return float(np.sum(np.triu(weighted, 1)))
+
+
+def sparse_spatial_smacof(
+    n_nodes: int,
+    pairs: Any,
+    dissimilarities: Any,
+    reference_coordinates: Any,
+    *,
+    weights: Any | None = None,
+    coordinate_weight: float = 0.0,
+    smooth_pairs: Any | None = None,
+    smooth_weight: float = 0.0,
+    init: Any | None = None,
+    max_iter: int = 300,
+    tol: float = 1e-6,
+) -> tuple[np.ndarray, int, float]:
+    """Metric SMACOF for an explicit sparse set of unordered node pairs.
+
+    Missing pairs are deliberately absent from the objective. ``smooth_pairs``
+    adds a graph-Laplacian penalty on differences between neighbouring
+    displacement vectors.  This preserves local network coherence without
+    allocating an all-pairs distance matrix or coupling temporal states.
+    """
+    reference = np.asarray(reference_coordinates, dtype=float)
+    pair_array = np.asarray(pairs, dtype=int)
+    target = np.asarray(dissimilarities, dtype=float)
+    if reference.shape != (n_nodes, 2):
+        raise ValueError("reference_coordinates must have shape (n_nodes, 2)")
+    if pair_array.ndim != 2 or pair_array.shape[1] != 2 or len(pair_array) == 0:
+        raise ValueError("pairs must have shape (n_pairs, 2) and be non-empty")
+    if (
+        target.shape != (len(pair_array),)
+        or not np.isfinite(target).all()
+        or np.any(target <= 0)
+    ):
+        raise ValueError("dissimilarities must be finite positive values per pair")
+    if (
+        np.any(pair_array < 0)
+        or np.any(pair_array >= n_nodes)
+        or np.any(pair_array[:, 0] == pair_array[:, 1])
+    ):
+        raise ValueError("pairs must reference distinct valid node indices")
+    w = (
+        np.ones(len(pair_array), dtype=float)
+        if weights is None
+        else np.asarray(weights, dtype=float)
+    )
+    if w.shape != (len(pair_array),) or not np.isfinite(w).all() or np.any(w <= 0):
+        raise ValueError("weights must be finite positive values per pair")
+    if not np.isfinite(coordinate_weight) or coordinate_weight < 0:
+        raise ValueError("coordinate_weight must be finite and non-negative")
+    if not np.isfinite(smooth_weight) or smooth_weight < 0:
+        raise ValueError("smooth_weight must be finite and non-negative")
+    x = reference.copy() if init is None else np.asarray(init, dtype=float).copy()
+    if x.shape != reference.shape:
+        raise ValueError("init must have shape (n_nodes, 2)")
+    i, j = pair_array.T
+    rows = np.concatenate([i, j, i, j])
+    cols = np.concatenate([i, j, j, i])
+    data = np.concatenate([w, w, -w, -w])
+    laplacian = coo_matrix((data, (rows, cols)), shape=(n_nodes, n_nodes)).tocsr()
+    smooth_laplacian = coo_matrix((n_nodes, n_nodes), dtype=float).tocsr()
+    if smooth_weight > 0:
+        smooth = np.asarray(smooth_pairs, dtype=int)
+        if smooth.ndim != 2 or smooth.shape[1] != 2 or len(smooth) == 0:
+            raise ValueError(
+                "smooth_pairs must have shape (n_smooth_pairs, 2) when "
+                "smooth_weight is positive"
+            )
+        if (
+            np.any(smooth < 0)
+            or np.any(smooth >= n_nodes)
+            or np.any(smooth[:, 0] == smooth[:, 1])
+        ):
+            raise ValueError("smooth_pairs must reference distinct valid nodes")
+        smooth_i, smooth_j = smooth.T
+        smooth_rows = np.concatenate([smooth_i, smooth_j, smooth_i, smooth_j])
+        smooth_cols = np.concatenate([smooth_i, smooth_j, smooth_j, smooth_i])
+        smooth_data = np.concatenate(
+            [
+                np.ones(len(smooth)),
+                np.ones(len(smooth)),
+                -np.ones(len(smooth)),
+                -np.ones(len(smooth)),
+            ]
+        )
+        smooth_laplacian = coo_matrix(
+            (smooth_data, (smooth_rows, smooth_cols)),
+            shape=(n_nodes, n_nodes),
+        ).tocsr()
+    # A tiny ridge makes disconnected observation components well-defined.
+    system = (
+        laplacian
+        + smooth_weight * smooth_laplacian
+        + coo_matrix(
+            (
+                np.full(n_nodes, coordinate_weight + 1e-10),
+                (np.arange(n_nodes), np.arange(n_nodes)),
+            ),
+            shape=(n_nodes, n_nodes),
+        ).tocsr()
+    )
+    solver = splu(system.tocsc())
+    constant = coordinate_weight * reference
+    if smooth_weight > 0:
+        constant = constant + smooth_weight * (smooth_laplacian @ reference)
+    previous = np.inf
+    for iteration in range(1, max_iter + 1):
+        delta = x[i] - x[j]
+        distance = np.linalg.norm(delta, axis=1)
+        ratio = np.divide(
+            w * target, distance, out=np.zeros_like(target), where=distance > 1e-12
+        )
+        b_rows = np.concatenate([i, j, i, j])
+        b_cols = np.concatenate([i, j, j, i])
+        b_data = np.concatenate([ratio, ratio, -ratio, -ratio])
+        b = coo_matrix((b_data, (b_rows, b_cols)), shape=(n_nodes, n_nodes)).tocsr()
+        updated = np.column_stack(
+            [solver.solve(b @ x[:, axis] + constant[:, axis]) for axis in range(2)]
+        )
+        residual = np.linalg.norm(updated[i] - updated[j], axis=1) - target
+        stress = float(np.sum(w * residual**2))
+        if abs(previous - stress) / max(previous, 1e-12) <= tol:
+            return updated, iteration, stress
+        x, previous = updated, stress
+    return x, max_iter, float(previous)

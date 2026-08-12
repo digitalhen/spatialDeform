@@ -1,0 +1,49 @@
+# Paths are runtime-only and resolve relative to this file.
+[paths]
+data_dir = "data"
+output_dir = "output"
+artifacts_dir = "output/artifacts"
+boundary_file = "data/osm/manhattan_boundary.geojson"
+osm_graph_file = "data/osm/manhattan_full_drive.graphml"
+
+[osm]
+place_query = "Manhattan, New York City, New York, USA"
+network_type = "drive"
+# Empty means the complete routable drive network, including local streets.
+highway_filter = ""
+
+[filters]
+min_duration_s = 60.0
+max_duration_s = 10800.0
+
+[sparse]
+prior_count = 3.0
+ratio_lower_quantile = 0.01
+ratio_upper_quantile = 0.99
+# Selected strong-deformation finalist from the all-week calibration.
+edge_weight = 2.0
+displacement_smooth_weight = 6.0
+geo_weight = 0.01
+max_iter = 300
+tol = 0.000001
+
+[analysis]
+variance_target = 0.90
+max_pca_components = 20
+hdbscan_min_cluster_size = 6
+hdbscan_min_samples = 3
+hdbscan_cluster_selection_method = "eom"
+seed = 2016
+
+[calibration]
+hours = [0, 8, 13, 18, 22]
+edge_weights = [1.0, 2.0]
+smooth_weights = [6.0, 8.0, 10.0]
+geo_weights = [0.01, 0.03, 0.05]
+controls = [[2.0, 6.0, 0.08], [2.0, 8.0, 0.08]]
+displacement_min_m = 350.0
+displacement_max_m = 450.0
+local_mean_max_m = 35.0
+local_p90_max_m = 45.0
+edge_rmse_max_m = 35.0
+observation_nrmse_max = 0.13

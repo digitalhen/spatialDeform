@@ -4142,6 +4142,16 @@ docs = [
     { name = "mkdocs-material" },
     { name = "mkdocstrings", extra = ["python"] },
 ]
+experiment = [
+    { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "matplotlib", version = "3.11.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "osmnx", version = "2.0.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "osmnx", version = "2.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "pandas", version = "2.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
+    { name = "pandas", version = "3.0.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "pillow" },
+    { name = "pyarrow" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -4171,6 +4181,13 @@ docs = [
     { name = "matplotlib", specifier = ">=3.8" },
     { name = "mkdocs-material", specifier = ">=9.6" },
     { name = "mkdocstrings", extras = ["python"], specifier = ">=0.29" },
+]
+experiment = [
+    { name = "matplotlib", specifier = ">=3.10" },
+    { name = "osmnx", specifier = ">=2.0.7" },
+    { name = "pandas", specifier = ">=2.0" },
+    { name = "pillow", specifier = ">=10" },
+    { name = "pyarrow", specifier = ">=15" },
 ]
 
 [[package]]

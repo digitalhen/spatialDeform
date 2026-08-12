@@ -72,6 +72,32 @@ You may pass travel costs as `y`, like a normal scikit-learn estimator:
 warped_edges = model.fit_transform(edges, y=edges["morning_time_s"])
 ```
 
+### Sparse pairwise observations
+
+Full output geometry does not require a dense all-pairs metric. Pass network
+nodes, baseline edges, and an explicit sparse observation table to
+``fit_sparse``. Missing pairs remain absent; graph edges preserve local
+structure. A displacement-Laplacian penalty can additionally make neighbouring
+road nodes move coherently without introducing temporal coupling:
+
+```python
+model = SpatialDeformer(geo_weight=0.01, max_iter=300).fit_sparse(
+    nodes,
+    edges,
+    observations,  # source, target, value, optional weight
+    edge_weight=2.0,
+    displacement_smooth_weight=6.0,
+)
+
+deformed_nodes = model.get_nodes()
+```
+
+The sparse objective combines four terms: observed pair stress, preservation
+of baseline graph-edge lengths, a graph-Laplacian penalty on neighbouring
+displacement vectors, and geographic anchoring. Unobserved pairs remain absent;
+the API never constructs a dense all-pairs matrix. Observation completion or
+shrinkage belongs in the domain adapter, not in the generic estimator.
+
 ### Multiple time periods
 
 Cost units have no intrinsic map scale. Fit an automatic scale on a reference
@@ -133,6 +159,11 @@ Trusted Publishing, without a long-lived API token.
 annotated, end-to-end tour covering synthetic data, OpenStreetMap networks,
 temporal scenarios, NYC taxi-derived costs, diagnostics, and export. Downloaded
 datasets and generated outputs are intentionally excluded from Git.
+
+The maintained NYC research workflow is the staged command under
+[`../experiments/nyc_taxi_2016`](../experiments/nyc_taxi_2016). It uses sparse
+coordinate-to-node observations over the full Manhattan drive graph and writes
+provenance-checked checkpoints and figures.
 
 ## Contributing
 

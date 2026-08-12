@@ -187,6 +187,38 @@ def shortest_path_distances(
     return symmetrize_directed(distances, policy=directed_policy)
 
 
+def shortest_path_pairs(
+    n_nodes: int,
+    edge_indices: np.ndarray,
+    costs: np.ndarray,
+    pairs: np.ndarray,
+) -> np.ndarray:
+    """Return undirected shortest-path distances for requested pairs only.
+
+    Sources are grouped before Dijkstra so sparse observations never force an
+    all-pairs matrix allocation.
+    """
+    best: dict[tuple[int, int], float] = {}
+    for (a, b), cost in zip(edge_indices, costs, strict=True):
+        for source, target in ((int(a), int(b)), (int(b), int(a))):
+            best[(source, target)] = min(
+                best.get((source, target), np.inf), float(cost)
+            )
+    rows = np.fromiter((key[0] for key in best), dtype=int)
+    cols = np.fromiter((key[1] for key in best), dtype=int)
+    graph = csr_matrix(
+        (np.fromiter(best.values(), dtype=float), (rows, cols)),
+        shape=(n_nodes, n_nodes),
+    )
+    requested = np.asarray(pairs, dtype=int)
+    result = np.empty(len(requested), dtype=float)
+    for source in np.unique(requested[:, 0]):
+        positions = np.flatnonzero(requested[:, 0] == source)
+        distances = dijkstra(graph, indices=int(source), directed=False)
+        result[positions] = distances[requested[positions, 1]]
+    return result
+
+
 def symmetrize_directed(distances: np.ndarray, *, policy: str) -> np.ndarray:
     reverse = distances.T
     both = np.isfinite(distances) & np.isfinite(reverse)
