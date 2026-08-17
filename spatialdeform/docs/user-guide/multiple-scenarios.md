@@ -73,3 +73,37 @@ for name, model in models.items():
 Track both stress and displacement. A state with low stress but enormous
 movement may be unsuitable for a recognizable map.
 
+
+## Free the overall scale (`geo_anchor`)
+
+Sharing a scale (above) makes the *target* distances grow when the network
+slows, but the geographic anchor still pulls every node back toward its
+original position — so a large `geo_weight` fights the very expansion you want
+to show. The two goals collide: raise `geo_weight` to keep the map recognizable
+and you suppress the breathing; lower it to let the map breathe and the shape
+wanders.
+
+`geo_anchor="similarity"` breaks the tension. It anchors toward the best
+*uniformly-scaled* copy of the reference — the scale is re-estimated by
+Procrustes each iteration — so only **shape** distortion is penalized while
+growing or shrinking the map as a whole is free.
+
+```python
+model = SpatialDeformer(
+    cost="night_s",
+    scale=reference.scale_,   # shared cost->map scale
+    geo_weight=0.3,           # hold the shape firmly...
+    geo_anchor="similarity",  # ...but let the whole map inflate
+)
+```
+
+Prefer it whenever the change in overall scale between scenarios is itself the
+signal:
+
+- a transit network that inflates overnight (long waits stretch every journey);
+- a road network whose costs are near scale-proportional to geography, where a
+  rigid anchor cancels a real, uniform expansion (e.g. a 13% slowdown showing up
+  as under 1% of map growth) instead of exhibiting it.
+
+The default, `geo_anchor="rigid"`, keeps the original behavior: a uniform
+expansion is penalized as heavily as any other displacement.

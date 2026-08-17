@@ -32,6 +32,7 @@ def embed_graph_distances(
     spatial_bandwidth: float | None,
     max_iter: int,
     tol: float,
+    anchor: str = "rigid",
 ) -> EmbeddingResult:
     if n_components != 2:
         raise ValueError("SpatialDeformer currently requires n_components=2")
@@ -52,6 +53,7 @@ def embed_graph_distances(
             geo_weight=geo_weight,
             max_iter=max_iter,
             tol=tol,
+            anchor=anchor,
         )
     elif backend == "isomap":
         coordinates = isomap_embedding(
@@ -132,6 +134,7 @@ def regularized_smacof(
     geo_weight: float,
     max_iter: int,
     tol: float,
+    anchor: str = "rigid",
 ) -> tuple[np.ndarray, int]:
     """Minimize weighted stress plus a geographic anchoring penalty."""
     n = len(target)
@@ -142,6 +145,7 @@ def regularized_smacof(
         geographic,
         pair_weights=weights,
         coordinate_weights=geo_coefficient,
+        anchor=anchor,
         init=geographic,
         max_iter=max_iter,
         tol=tol,

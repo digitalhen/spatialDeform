@@ -42,6 +42,16 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
     geo_weight : float, default=0.1
         Strength of geographic preservation. Higher values keep the deformed
         nodes closer to their original coordinates.
+    geo_anchor : {"rigid", "similarity"}, default="rigid"
+        Frame the geographic penalty is measured against. ``"rigid"`` anchors
+        toward the reference coordinates as given, so ``geo_weight`` resists a
+        uniform expansion of the whole network. ``"similarity"`` anchors toward
+        the best uniformly-scaled copy of the reference (scale re-estimated each
+        iteration), penalising only shape distortion and leaving overall
+        growth/shrink free. Use it when the change in overall scale between
+        scenarios is itself the signal -- e.g. a network that inflates at night,
+        or one whose costs are near scale-proportional to geography so a rigid
+        anchor would cancel the expansion instead of showing it.
     spatial_weight : {"uniform", "gaussian", "inverse"}, default="uniform"
         Pair weighting in the MDS stress objective.
     spatial_bandwidth : float or None, default=None
@@ -102,6 +112,7 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         target: str | None = "target",
         scale: str | float = "auto",
         geo_weight: float = 0.1,
+        geo_anchor: str = "rigid",
         spatial_weight: str = "uniform",
         spatial_bandwidth: float | None = None,
         directed: bool = False,
@@ -122,6 +133,7 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
         self.target = target
         self.scale = scale
         self.geo_weight = geo_weight
+        self.geo_anchor = geo_anchor
         self.spatial_weight = spatial_weight
         self.spatial_bandwidth = spatial_bandwidth
         self.directed = directed
@@ -164,6 +176,7 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
             spatial_bandwidth=self.spatial_bandwidth,
             max_iter=self.max_iter,
             tol=self.tol,
+            anchor=self.geo_anchor,
         )
 
         self.node_ids_ = graph.node_ids
@@ -346,6 +359,7 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
             coordinate_weight=float(self.geo_weight),
             smooth_pairs=smooth_edge_pairs,
             smooth_weight=float(displacement_smooth_weight),
+            anchor=self.geo_anchor,
             max_iter=self.max_iter,
             tol=self.tol,
         )
@@ -490,6 +504,8 @@ class SpatialDeformer(TransformerMixin, BaseEstimator):
             raise ValueError("fallback_speed must be a positive finite value")
         if not np.isfinite(self.geo_weight) or self.geo_weight < 0:
             raise ValueError("geo_weight must be a non-negative finite value")
+        if self.geo_anchor not in {"rigid", "similarity"}:
+            raise ValueError("geo_anchor must be one of {'rigid', 'similarity'}")
         if self.spatial_weight not in {"uniform", "gaussian", "inverse"}:
             raise ValueError(
                 "spatial_weight must be one of {'uniform', 'gaussian', 'inverse'}"

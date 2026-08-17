@@ -19,6 +19,7 @@ def spatial_smacof(
     coordinate_weights: float | Any = 0.0,
     previous_coordinates: Any | None = None,
     temporal_weight: float = 0.0,
+    anchor: str = "rigid",
     init: Any | None = None,
     max_iter: int = 300,
     tol: float | None = 1e-6,
@@ -28,6 +29,13 @@ def spatial_smacof(
     This low-level helper is an all-pairs building block. For the per-time
     sparse objective with road-edge preservation and neighbouring-displacement
     smoothness, use :meth:`SpatialDeformer.fit_sparse` instead.
+
+    ``anchor="rigid"`` (default) pulls each point toward its reference
+    coordinate, so ``coordinate_weights`` resists a uniform expansion of the
+    whole configuration. ``anchor="similarity"`` pulls toward the best
+    uniformly-scaled, recentred copy of the reference -- the scale is
+    re-estimated by Procrustes each iteration -- so overall growth or shrink is
+    free and only shape distortion is penalised.
 
     ``tol=None`` disables early stopping, which is useful for callers that need
     a fixed iteration count.
@@ -58,6 +66,8 @@ def spatial_smacof(
         raise ValueError("coordinate_weights must be non-negative scalar or length n")
     if not np.isfinite(temporal_weight) or temporal_weight < 0:
         raise ValueError("temporal_weight must be non-negative and finite")
+    if anchor not in {"rigid", "similarity"}:
+        raise ValueError("anchor must be one of {'rigid', 'similarity'}")
     if not isinstance(max_iter, int) or max_iter < 1:
         raise ValueError("max_iter must be a positive integer")
     if tol is not None and (not np.isfinite(tol) or tol < 0):
@@ -84,13 +94,27 @@ def spatial_smacof(
         ridge = max(float(np.max(np.diag(laplacian))), 1.0) * 1e-12
         system = laplacian + np.diag(diagonal + ridge)
         factor = cho_factor(system, check_finite=False)
-    constant = anchors[:, None] * geographic
-    if previous is not None and temporal > 0:
-        constant = constant + temporal * previous
+    temporal_constant = temporal * previous if (previous is not None and temporal > 0) else 0.0
+    geographic_centered = geographic - geographic.mean(axis=0)
+    geographic_sq = float(np.sum(geographic_centered * geographic_centered))
+    scale_anchor = anchor == "similarity" and np.any(anchors > 0) and geographic_sq > 0
+
+    def anchor_constant(current: np.ndarray) -> np.ndarray:
+        if not scale_anchor:
+            baseline = geographic
+        else:
+            centered = current - current.mean(axis=0)
+            scale = float(np.sum(centered * geographic_centered)) / geographic_sq
+            baseline = scale * geographic_centered + current.mean(axis=0)
+        return anchors[:, None] * baseline + temporal_constant
+
+    constant = anchor_constant(x)
 
     previous_stress = _stress(x, delta, weights)
     unanchored = not np.any(diagonal > 0)
     for iteration in range(1, max_iter + 1):
+        if scale_anchor:
+            constant = anchor_constant(x)
         majorized = _majorization(x, delta, weights)
         right_hand_side = majorized + constant
         if uniform_weights and unanchored:
@@ -159,6 +183,7 @@ def sparse_spatial_smacof(
     coordinate_weight: float = 0.0,
     smooth_pairs: Any | None = None,
     smooth_weight: float = 0.0,
+    anchor: str = "rigid",
     init: Any | None = None,
     max_iter: int = 300,
     tol: float = 1e-6,
@@ -169,6 +194,26 @@ def sparse_spatial_smacof(
     adds a graph-Laplacian penalty on differences between neighbouring
     displacement vectors.  This preserves local network coherence without
     allocating an all-pairs distance matrix or coupling temporal states.
+
+    ``anchor`` selects the frame the geographic penalties are measured
+    against:
+
+    ``"rigid"`` (default)
+        Anchor toward the reference coordinates as given. A uniform
+        expansion or contraction of the whole network is penalised as
+        heavily as any other displacement, so ``coordinate_weight`` resists
+        overall growth.
+
+    ``"similarity"``
+        Anchor toward the best uniformly-scaled, recentred copy of the
+        reference, with the scale re-estimated each iteration by Procrustes.
+        Only *shape* distortion is penalised; growing or shrinking the map
+        as a whole is free. This matters whenever the interesting signal is
+        the change in overall scale between scenarios -- e.g. a transit
+        network that inflates at night, or a road network that is near
+        scale-proportional to geography so a rigid anchor would cancel the
+        expansion instead of exhibiting it. ``smooth_pairs`` differences are
+        likewise measured against the scaled reference.
     """
     reference = np.asarray(reference_coordinates, dtype=float)
     pair_array = np.asarray(pairs, dtype=int)
@@ -200,6 +245,8 @@ def sparse_spatial_smacof(
         raise ValueError("coordinate_weight must be finite and non-negative")
     if not np.isfinite(smooth_weight) or smooth_weight < 0:
         raise ValueError("smooth_weight must be finite and non-negative")
+    if anchor not in {"rigid", "similarity"}:
+        raise ValueError("anchor must be one of {'rigid', 'similarity'}")
     x = reference.copy() if init is None else np.asarray(init, dtype=float).copy()
     if x.shape != reference.shape:
         raise ValueError("init must have shape (n_nodes, 2)")
@@ -250,11 +297,37 @@ def sparse_spatial_smacof(
         ).tocsr()
     )
     solver = splu(system.tocsc())
-    constant = coordinate_weight * reference
-    if smooth_weight > 0:
-        constant = constant + smooth_weight * (smooth_laplacian @ reference)
+
+    # The geographic penalties (anchor + displacement smoothing) both pull
+    # toward a baseline copy of the reference. Only the linear ``constant``
+    # of the normal equations depends on that baseline; the system matrix,
+    # and therefore its factorisation, do not -- so "similarity" costs one
+    # cheap Procrustes scale per iteration and nothing more.
+    reference_centered = reference - reference.mean(axis=0)
+    reference_sq = float(np.sum(reference_centered * reference_centered))
+
+    def anchor_baseline(current: np.ndarray) -> np.ndarray:
+        if anchor == "rigid":
+            return reference
+        centered = current - current.mean(axis=0)
+        scale = (
+            float(np.sum(centered * reference_centered)) / reference_sq
+            if reference_sq > 0
+            else 1.0
+        )
+        return scale * reference_centered + current.mean(axis=0)
+
+    def anchor_constant(baseline: np.ndarray) -> np.ndarray:
+        value = coordinate_weight * baseline
+        if smooth_weight > 0:
+            value = value + smooth_weight * (smooth_laplacian @ baseline)
+        return value
+
+    constant = anchor_constant(reference)
     previous = np.inf
     for iteration in range(1, max_iter + 1):
+        if anchor == "similarity":
+            constant = anchor_constant(anchor_baseline(x))
         delta = x[i] - x[j]
         distance = np.linalg.norm(delta, axis=1)
         ratio = np.divide(
